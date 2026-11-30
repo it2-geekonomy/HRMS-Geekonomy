@@ -193,70 +193,48 @@ PROBATION_PERIOD_LEAVE_NAMES = PROBATION_LEAVE_NAMES + PROBATION_CASUAL_LEAVE_NA
 
 def switch_employee_from_probation_to_regular_leave(employee):
     """
-    On probation Confirm: remove Probation Leave and Probation Casual Leave,
-    then assign Earned Leave (EL), Sick Leave (SL), Casual Leave (CL).
-    - Probation Leave taken is deducted from Sick Leave
-    - Probation Casual Leave taken is deducted from Casual Leave
+    On probation Confirm: remove Probation Sick / Probation Casual Leave rows.
+    Active monthly Casual Leave & Sick Leave (1/month, no carryforward) are already
+    assigned to every employee and refreshed by the scheduler, so existing balances
+    are left untouched; they are only created (1 day each) if missing.
+    Earned Leave is inactive and is not assigned.
     """
+    from leave.signals import auto_credit_new_monthly_leaves
+
     result = {"removed_pl": False, "credited": False, "error": None}
     try:
-        pl_types = LeaveType.objects.filter(name__in=PROBATION_PERIOD_LEAVE_NAMES)
-        if pl_types.exists():
-            deleted, _ = AvailableLeave.objects.filter(
-                employee_id=employee,
-                leave_type_id__in=pl_types,
-            ).delete()
-            result["removed_pl"] = deleted > 0
-        credit_result = credit_probation_leave_for_employee(employee, force_update=True)
-        result["credited"] = credit_result.get("credited", False)
-        result["error"] = credit_result.get("error")
-        result["details"] = credit_result.get("details", {})
+        with transaction.atomic():
+            pl_types = LeaveType.objects.filter(name__in=PROBATION_PERIOD_LEAVE_NAMES)
+            if pl_types.exists():
+                deleted, _ = AvailableLeave.objects.filter(
+                    employee_id=employee,
+                    leave_type_id__in=pl_types,
+                ).delete()
+                result["removed_pl"] = deleted > 0
+            auto_credit_new_monthly_leaves(employee)
+            result["credited"] = True
     except Exception as e:
         result["error"] = str(e)
     return result
 
 
-REGULAR_LEAVE_NAMES = (
-    "Earned Leave",
-    "Earned Leave (EL)",
-    "Casual Leave",
-    "Casual Leave (CL)",
-    "Sick Leave",
-    "Sick Leave (SL)",
-)
-
-
 def revert_employee_from_regular_to_probation_leave(employee):
     """
-    Undo Confirm leave switch: remove EL/CL/SL and restore Probation Leave +
-    Probation Casual Leave (1 day each for current month).
+    Undo Confirm leave switch. Active monthly Casual Leave & Sick Leave stay as they
+    are (probation employees get them too). Probation Sick / Probation Casual Leave
+    are restored (1 day each for current month) only if those leave types are active.
     """
     today = timezone.now().date()
     result = {"removed_regular": False, "restored_pl": False, "error": None}
     try:
         with transaction.atomic():
-            regular_types = LeaveType.objects.filter(name__in=REGULAR_LEAVE_NAMES)
-            if regular_types.exists():
-                deleted, _ = AvailableLeave.objects.filter(
-                    employee_id=employee,
-                    leave_type_id__in=regular_types,
-                ).delete()
-                result["removed_regular"] = deleted > 0
-
             next_1st = (today + relativedelta(months=1)).replace(day=1)
             restored_any = False
-            for name_set, label in (
-                (PROBATION_LEAVE_NAMES, "Probation Sick Leave"),
-                (PROBATION_CASUAL_LEAVE_NAMES, "Probation Casual Leave"),
-            ):
-                leave_type = LeaveType.objects.filter(name__in=name_set).first()
+            for name_set in (PROBATION_LEAVE_NAMES, PROBATION_CASUAL_LEAVE_NAMES):
+                leave_type = LeaveType.objects.filter(
+                    name__in=name_set, is_active=True
+                ).first()
                 if not leave_type:
-                    if label == "Probation Sick Leave":
-                        result["error"] = (
-                            "Probation Sick Leave type not found. "
-                            "Create it in Leave > Leave Types."
-                        )
-                        return result
                     continue
                 pl_leave, created = AvailableLeave.objects.get_or_create(
                     employee_id=employee,

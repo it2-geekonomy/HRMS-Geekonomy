@@ -3779,7 +3779,7 @@ def _is_month_end_checkout_window(now_dt=None):
     True on the last working day of the month (excluding WO/PH via monthly_leave_days)
     at or after 18:30 local time (IST).
     """
-    now_dt = timezone.localtime(now_dt) if now_dt else timezone.localtime()
+    now_dt = django_timezone.localtime(now_dt) if now_dt else django_timezone.localtime()
     last_day = calendar.monthrange(now_dt.year, now_dt.month)[1]
     off_dates = set(monthly_leave_days(now_dt.month, now_dt.year))
     last_working_day = None
@@ -3826,7 +3826,7 @@ def finalize_month_end_checkout_view(request):
         )
         return redirect("work-records")
 
-    today_str = timezone.localdate().strftime("%Y-%m-%d")
+    today_str = django_timezone.localdate().strftime("%Y-%m-%d")
     try:
         call_command(
             "sync_biometric_attendance",
