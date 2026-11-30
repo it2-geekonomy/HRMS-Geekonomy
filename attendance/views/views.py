@@ -2819,6 +2819,8 @@ def work_records_change_month(request):
         "pd": previous_data,
         "current_date": date.today(),
         "f": employee_filter_form,
+        "show_month_end_checkout_btn": _can_use_month_end_checkout(request.user),
+        "can_finalize_month_end_checkout": _is_month_end_checkout_window(),
     }
 
     return render(request, "attendance/work_record/work_record_list.html", context)
@@ -3770,6 +3772,81 @@ def edit_allowed_ips(request):
         "attendance/ip_restriction/restrict_form.html",
         {"form": form, "id": id},
     )
+
+
+def _is_month_end_checkout_window(now_dt=None):
+    """
+    True on the last working day of the month (excluding WO/PH via monthly_leave_days)
+    at or after 18:30 local time (IST).
+    """
+    now_dt = timezone.localtime(now_dt) if now_dt else timezone.localtime()
+    last_day = calendar.monthrange(now_dt.year, now_dt.month)[1]
+    off_dates = set(monthly_leave_days(now_dt.month, now_dt.year))
+    last_working_day = None
+    for d in range(last_day, 0, -1):
+        candidate = date(now_dt.year, now_dt.month, d)
+        if candidate not in off_dates:
+            last_working_day = candidate
+            break
+    if last_working_day is None:
+        last_working_day = date(now_dt.year, now_dt.month, last_day)
+    return now_dt.date() == last_working_day and (
+        now_dt.hour > 18 or (now_dt.hour == 18 and now_dt.minute >= 30)
+    )
+
+
+def _can_use_month_end_checkout(user):
+    """HR and Admin users can trigger the month-end checkout sync."""
+    return bool(
+        user
+        and user.is_authenticated
+        and (
+            user.is_superuser
+            or user.is_staff
+            or user.has_perm("attendance.change_attendance")
+        )
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def finalize_month_end_checkout_view(request):
+    """
+    Month-end 6:30 PM button: sync today's biometric punches and immediately
+    populate today's check-out time without waiting for the 2:00 AM job.
+    """
+    if not _can_use_month_end_checkout(request.user):
+        messages.error(request, _("You don't have permission to run month-end checkout sync."))
+        return redirect("work-records")
+
+    if not _is_month_end_checkout_window():
+        messages.warning(
+            request,
+            _("Month-end checkout sync is only enabled on the last working day of the month from 6:30 PM."),
+        )
+        return redirect("work-records")
+
+    today_str = timezone.localdate().strftime("%Y-%m-%d")
+    try:
+        call_command(
+            "sync_biometric_attendance",
+            "--from-date",
+            today_str,
+            "--to-date",
+            today_str,
+            "--force",
+            "--finalize-today",
+        )
+        messages.success(
+            request,
+            _("Today's check-out times have been synced and finalized."),
+        )
+    except Exception as e:
+        messages.error(
+            request,
+            _("Error syncing month-end check-out: {}").format(str(e)),
+        )
+    return redirect("work-records")
 
 
 @login_required

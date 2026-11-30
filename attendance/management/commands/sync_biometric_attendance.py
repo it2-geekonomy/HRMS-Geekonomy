@@ -55,6 +55,12 @@ class Command(BaseCommand):
             default=None,
             help='Sync to this date (YYYY-MM-DD). Use with --from-date for date range sync.'
         )
+        parser.add_argument(
+            '--finalize-today',
+            action='store_true',
+            dest='finalize_today',
+            help='Set today clock-out from the latest punch immediately (used for month-end 6:30 PM sync).'
+        )
 
     def handle(self, *args, **options):
         device_name = options['device_name']
@@ -63,6 +69,7 @@ class Command(BaseCommand):
         no_incremental = options.get('no_incremental', False)
         from_date_str = options.get('from_date')
         to_date_str = options.get('to_date')
+        finalize_today = options.get('finalize_today', False)
         
         self.stdout.write(
             self.style.SUCCESS(f'Starting biometric attendance sync for device: {device_name}')
@@ -527,7 +534,7 @@ class Command(BaseCommand):
                             existing.attendance_clock_in_date = date
                             needs_update = True
                         
-                        if date == today:
+                        if date == today and not finalize_today and not existing.attendance_clock_out:
                             existing.attendance_clock_out = None
                             existing.attendance_clock_out_date = None
                             existing.request_description = f"Latest scan: {last_time.strftime('%H:%M:%S')}"
@@ -536,6 +543,9 @@ class Command(BaseCommand):
                             if not existing.attendance_clock_out or existing.attendance_clock_out < last_time:
                                 existing.attendance_clock_out = last_time
                                 existing.attendance_clock_out_date = date
+                                needs_update = True
+                            if finalize_today and date == today and existing.request_description.startswith("Latest scan:"):
+                                existing.request_description = ""
                                 needs_update = True
                         
                         # Calculate worked hours
@@ -577,8 +587,9 @@ class Command(BaseCommand):
                             attendances_to_update.append(existing)
                     else:
                         # Create new
-                        clock_out = None if date == today else last_time
-                        clock_out_date = None if date == today else date
+                        keep_open_today = date == today and not finalize_today
+                        clock_out = None if keep_open_today else last_time
+                        clock_out_date = None if keep_open_today else date
                         
                         # Calculate worked hours
                         clock_in_dt = datetime.combine(date, first_time)
@@ -618,7 +629,7 @@ class Command(BaseCommand):
                             minimum_hour='08:00',
                             attendance_overtime='00:00',
                             attendance_overtime_approve=False,
-                            request_description=f"Latest scan: {last_time.strftime('%H:%M:%S')}" if date == today else ""
+                            request_description=f"Latest scan: {last_time.strftime('%H:%M:%S')}" if keep_open_today else ""
                         )
                         attendances_to_create.append(new_attendance)
                 
@@ -698,13 +709,17 @@ class Command(BaseCommand):
                                 SHORT_PRESENCE_SECONDS = 7200  # 2 hours
                                 
                                 # Check for Missing Punch (same logic as signals.py)
+                                is_today_open = (
+                                    att.attendance_date == date_class.today()
+                                    and not finalize_today
+                                )
                                 is_missing_punch = False
                                 if not att.attendance_clock_out:
-                                    if att.attendance_date == date_class.today():
+                                    if is_today_open:
                                         is_missing_punch = False
                                     else:
                                         is_missing_punch = True
-                                elif at_work_second < MP_THRESHOLD_SECONDS and att.attendance_date != date_class.today():
+                                elif at_work_second < MP_THRESHOLD_SECONDS and not is_today_open:
                                     is_missing_punch = True
                                 
                                 # Determine status (same as signals.py)
@@ -712,7 +727,7 @@ class Command(BaseCommand):
                                     status, message = "CONF", "Validate the attendance"
                                 elif is_missing_punch:
                                     status, message = "MP", "Missing Punch"
-                                elif not att.attendance_clock_out and att.attendance_date == date_class.today():
+                                elif not att.attendance_clock_out and is_today_open:
                                     status, message = "HDP", "Currently working"
                                 elif at_work_second >= FULL_DAY_SECONDS:
                                     status, message = "FDP", "Present"

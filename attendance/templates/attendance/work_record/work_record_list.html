@@ -18,6 +18,31 @@
             {% trans "Export" %}
         </button>
 
+        {% if show_month_end_checkout_btn %}
+        <form
+            method="post"
+            action="{% url 'finalize-month-end-checkout' %}"
+            class="d-inline ml-2"
+            onsubmit="return confirm('{% trans "Sync and finalize today\'s check-out times from biometric now?" %}');"
+        >
+            {% csrf_token %}
+            <button
+                type="submit"
+                class="oh-btn oh-btn--primary"
+                {% if not can_finalize_month_end_checkout %}
+                    disabled
+                    style="opacity: 0.55; cursor: not-allowed;"
+                    title="{% trans 'Enabled on the last working day of the month from 6:30 PM' %}"
+                {% else %}
+                    title="{% trans 'Sync today\'s biometric punches and finalize check-out now' %}"
+                {% endif %}
+            >
+                <ion-icon name="sync-outline" class="mr-1"></ion-icon>
+                {% trans "Month-End Checkout Sync" %}
+            </button>
+        </form>
+        {% endif %}
+
         <div class="oh-dropdown" x-data="{ open: false }">
             <button
                 class="oh-btn ml-2"

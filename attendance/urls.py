@@ -584,4 +584,9 @@ urlpatterns = [
         views.full_biometric_attendance_sync_view,
         name="full-sync-biometric-attendance",
     ),
+    path(
+        "finalize-month-end-checkout/",
+        views.finalize_month_end_checkout_view,
+        name="finalize-month-end-checkout",
+    ),
 ]
