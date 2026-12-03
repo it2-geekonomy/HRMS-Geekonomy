@@ -1218,9 +1218,11 @@ def view_payslip(request):
     if request.user.has_perm("payroll.view_payslip"):
         payslips = Payslip.objects.filter(archived=show_archived)
     else:
-        # Employees only see paid payslips in their portal (including archived)
+        # Employees only see paid payslips in their portal (active or archived list)
         payslips = Payslip.objects.filter(
-            employee_id__employee_user_id=request.user, status="paid"
+            employee_id__employee_user_id=request.user,
+            status="paid",
+            archived=show_archived,
         )
     export_column = forms.PayslipExportColumnForm()
     filter_form = PayslipFilter(request.GET, payslips)
@@ -1296,7 +1298,9 @@ def filter_payslip(request):
         emp_request["employee_id"] = str(employee_id)
         # Employees only see paid payslips
         emp_request["status"] = "paid"
-        payslips = PayslipFilter(emp_request).qs.filter(status="paid")
+        payslips = PayslipFilter(emp_request).qs.filter(
+            status="paid", archived=show_archived
+        )
     template = "payroll/payslip/payslip_table.html"
     view = request.GET.get("view")
     if view == "card":

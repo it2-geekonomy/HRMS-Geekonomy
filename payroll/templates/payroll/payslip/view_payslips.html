@@ -12,7 +12,7 @@
 
 <section class="oh-wrapper oh-main__topbar" x-data="{searchShow: false}">
   <div class="oh-main__titlebar oh-main__titlebar--left">
-    <h1 class="oh-main__titlebar-title fw-bold">{% trans "Payslip" %}{% if show_archived %} <span class="text-muted fs-6 fw-normal">({% trans "Archived" %})</span>{% endif %}</h1>
+    <h1 class="oh-main__titlebar-title fw-bold" id="payslipPageTitle">{% trans "Payslip" %}{% if show_archived %} <span class="text-muted fs-6 fw-normal">({% trans "Archived" %})</span>{% endif %}</h1>
     <a
       class="oh-main__titlebar-search-toggle"
       role="button"
@@ -44,12 +44,14 @@
       />
       <input type="hidden" name="archived" value="{% if show_archived %}1{% else %}0{% endif %}" id="payslipArchivedInput" />
       {% if perms.payroll.view_payslip %}
-        <a href="{% url 'view-payslip' %}{% if not show_archived %}?archived=1{% endif %}"
+        <button type="button"
+          id="payslipArchiveToggle"
           class="oh-btn oh-btn--light-bkg mr-2"
+          data-show-archived="{% if show_archived %}1{% else %}0{% endif %}"
           title="{% if show_archived %}{% trans 'Show active' %}{% else %}{% trans 'Show archived' %}{% endif %}">
-          <ion-icon name="{% if show_archived %}folder-open-outline{% else %}archive-outline{% endif %}"></ion-icon>
-          {% if show_archived %}{% trans "Active" %}{% else %}{% trans "Archived" %}{% endif %}
-        </a>
+          <ion-icon id="payslipArchiveToggleIcon" name="{% if show_archived %}folder-open-outline{% else %}archive-outline{% endif %}"></ion-icon>
+          <span id="payslipArchiveToggleLabel">{% if show_archived %}{% trans "Active" %}{% else %}{% trans "Archived" %}{% endif %}</span>
+        </button>
       {% endif %}
       {% if perms.payroll.view_payslip and payslips %}
         <div
@@ -262,7 +264,7 @@
   </div>
 </section>
 
-{% if payslips %} {% include "payroll/payslip/payslips_quick_filter.html" %}
+{% include "payroll/payslip/payslips_quick_filter.html" %}
 <div
   class="oh-checkpoint-badge mb-2"
   id="selectedPayslip"
@@ -283,15 +285,8 @@
         {% include 'payroll/payslip/list_payslips.html' %}
       </div>
     </div>
-    {% else %}
-      <div id="payslips-table">
-        <div class="oh-empty">
-          <img src="{% static 'images/ui/search.svg' %}" class="oh-404__image" alt="Page not found. 404." />
-          <h1 class="oh-empty__title">{% trans "No Records found." %}</h1>
-          <p class="oh-empty__subtitle">{% trans "No payslips have been generated." %}</p>
-        </div>
-      </div>
-    {% endif %}
+  </div>
+</div>
 
     <div id="messageContainer"></div>
 
@@ -438,6 +433,135 @@
         var updatedUrl = currentUrl.split("?")[0] + "?" + params.toString();
         history.pushState({ path: updatedUrl }, "", updatedUrl);
       }
+
+      var PAYSLIP_STATE_KEY = "payslipListQueryState";
+
+      function syncPayslipArchiveUi(showArchived) {
+        var $btn = $("#payslipArchiveToggle");
+        var $icon = $("#payslipArchiveToggleIcon");
+        var $label = $("#payslipArchiveToggleLabel");
+        var $bulk = $("#archivePayslipBulk");
+        var $title = $("#payslipPageTitle");
+        $("#payslipArchivedInput").val(showArchived ? "1" : "0");
+        $btn.attr("data-show-archived", showArchived ? "1" : "0");
+        if (showArchived) {
+          $btn.attr("title", "{% trans 'Show active' %}");
+          $icon.attr("name", "folder-open-outline");
+          $label.text("{% trans 'Active' %}");
+          $bulk.text("{% trans 'Restore' %}");
+          $title.html('{% trans "Payslip" %} <span class="text-muted fs-6 fw-normal">({% trans "Archived" %})</span>');
+        } else {
+          $btn.attr("title", "{% trans 'Show archived' %}");
+          $icon.attr("name", "archive-outline");
+          $label.text("{% trans 'Archived' %}");
+          $bulk.text("{% trans 'Archive' %}");
+          $title.html('{% trans "Payslip" %}');
+        }
+      }
+
+      function applyPayslipQueryToForm(queryString) {
+        var params = new URLSearchParams(queryString || "");
+        var $form = $("#filterForm");
+        $form.find("input[name='page']").remove();
+        params.forEach(function (value, key) {
+          if (key === "archived" || key === "view") {
+            return;
+          }
+          var $field = $form.find("[name='" + key + "']").first();
+          if ($field.length) {
+            if ($field.is(":checkbox") || $field.is(":radio")) {
+              $form.find("[name='" + key + "'][value='" + value + "']").prop("checked", true);
+            } else {
+              $field.val(value);
+            }
+          }
+        });
+        if (params.get("page")) {
+          $form.append(
+            $("<input>", { type: "hidden", name: "page", value: params.get("page") })
+          );
+        }
+        if (params.get("view")) {
+          $("#payslipViewType").val(params.get("view"));
+        }
+      }
+
+      function togglePayslipArchiveList() {
+        var $btn = $("#payslipArchiveToggle");
+        if (!$btn.length) {
+          return;
+        }
+        var currentlyArchived = $btn.attr("data-show-archived") === "1";
+        var goingToArchived = !currentlyArchived;
+        var saved = {};
+        try {
+          saved = JSON.parse(sessionStorage.getItem(PAYSLIP_STATE_KEY) || "{}") || {};
+        } catch (e) {
+          saved = {};
+        }
+
+        // Remember the list we are leaving so Active <-> Archived can restore page/filters
+        if (currentlyArchived) {
+          saved.archived = window.location.search.replace(/^\?/, "");
+        } else {
+          saved.active = window.location.search.replace(/^\?/, "");
+        }
+        sessionStorage.setItem(PAYSLIP_STATE_KEY, JSON.stringify(saved));
+
+        var restoreQuery = goingToArchived ? saved.archived : saved.active;
+        var params;
+        if (restoreQuery) {
+          params = new URLSearchParams(restoreQuery);
+          applyPayslipQueryToForm(restoreQuery);
+        } else {
+          // First visit to this side: keep current filters, start at page 1
+          $("#filterForm").find("input[name='page']").remove();
+          params = new URLSearchParams($("#filterForm").serialize());
+          params.delete("page");
+        }
+        params.set("archived", goingToArchived ? "1" : "0");
+        if (!goingToArchived) {
+          // archived=0 is default; keep it in form but URL can omit it
+        }
+
+        syncPayslipArchiveUi(goingToArchived);
+
+        var qs = params.toString();
+        var updatedUrl = window.location.pathname + (qs ? "?" + qs : "");
+        history.pushState({ path: updatedUrl }, "", updatedUrl);
+
+        htmx.ajax("GET", "{% url 'filter-payslip' %}?" + qs, {
+          target: "#payslips-table",
+          swap: "innerHTML",
+        });
+      }
+
+      $(document).on("click", "#payslipArchiveToggle", function (e) {
+        e.preventDefault();
+        togglePayslipArchiveList();
+      });
+
+      // Keep browser URL aligned with HTMX table requests (pagination/filters/sort)
+      document.body.addEventListener("htmx:afterRequest", function (evt) {
+        var path = evt.detail && evt.detail.pathInfo && evt.detail.pathInfo.requestPath;
+        if (!path || path.indexOf("filter-payslip") === -1) {
+          return;
+        }
+        var xhr = evt.detail.xhr;
+        var reqUrl = (xhr && xhr.responseURL) || path;
+        try {
+          var url = new URL(reqUrl, window.location.origin);
+          var qs = url.searchParams.toString();
+          var next = window.location.pathname + (qs ? "?" + qs : "");
+          if (next !== window.location.pathname + window.location.search) {
+            history.replaceState({ path: next }, "", next);
+          }
+          if (url.searchParams.has("archived")) {
+            syncPayslipArchiveUi(url.searchParams.get("archived") === "1");
+          }
+        } catch (e) {}
+      });
+
       $(document).ready(function () {
         $(
           `[action="/payroll/create-payslip"], [action="/payroll/generate-payslip"]`
