@@ -541,6 +541,33 @@
         togglePayslipArchiveList();
       });
 
+      // After single delete/archive, drop that id from the persistent selection badge
+      document.body.addEventListener("htmx:beforeSwap", function (evt) {
+        var path =
+          (evt.detail && evt.detail.pathInfo && evt.detail.pathInfo.requestPath) || "";
+        if (
+          path.indexOf("delete-payslip") === -1 &&
+          path.indexOf("archive-payslip") === -1
+        ) {
+          return;
+        }
+        var match = path.match(/\/(\d+)\/?(?:\?|$)/);
+        if (!match) {
+          return;
+        }
+        var removedId = String(match[1]);
+        try {
+          var ids = JSON.parse($("#selectedPayslip").attr("data-ids") || "[]");
+          ids = ids.filter(function (id) {
+            return String(id) !== removedId;
+          });
+          $("#selectedPayslip").attr("data-ids", JSON.stringify(ids));
+          if (!ids.length) {
+            $("#selectedPayslip").attr("data-clicked", "0");
+          }
+        } catch (e) {}
+      });
+
       // Keep browser URL aligned with HTMX table requests (pagination/filters/sort)
       document.body.addEventListener("htmx:afterRequest", function (evt) {
         var path = evt.detail && evt.detail.pathInfo && evt.detail.pathInfo.requestPath;

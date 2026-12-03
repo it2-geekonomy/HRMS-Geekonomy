@@ -191,13 +191,15 @@ function tickPayslipCheckboxes() {
 function selectAllPayslip() {
   var allPayslipCount = 0;
   $("#selectedPayslip").attr("data-clicked", 1);
+  var archived = $("#payslipArchivedInput").val() === "1" ? "1" : "0";
   var savedFilters = JSON.parse(localStorage.getItem("savedFilters"));
   if (savedFilters && savedFilters["filterData"] !== null) {
-    var filter = savedFilters["filterData"];
+    var filter = savedFilters["filterData"] || {};
+    filter.archived = archived;
 
     $.ajax({
       url: "/payroll/payslip-select-filter",
-      data: { page: "all", filter: JSON.stringify(filter) },
+      data: { page: "all", filter: JSON.stringify(filter), archived: archived },
       type: "GET",
       dataType: "json",
       success: function (response) {
@@ -219,7 +221,7 @@ function selectAllPayslip() {
         $("#selectedPayslip").attr(
           "data-ids",
           JSON.stringify(
-            Array.from(new Set([...payslipIds, ...JSON.parse(previousIds)]))
+            Array.from(new Set([...payslipIds, ...JSON.parse(previousIds || "[]")]))
           )
         );
 
@@ -233,7 +235,7 @@ function selectAllPayslip() {
   } else {
     $.ajax({
       url: "/payroll/payslip-select",
-      data: { page: "all" },
+      data: { page: "all", archived: archived },
       type: "GET",
       dataType: "json",
       success: function (response) {
@@ -355,6 +357,37 @@ function exportPayslips() {
   });
 }
 
+function clearPayslipSelection() {
+  $("#selectedPayslip").attr("data-ids", "[]");
+  $("#selectedPayslip").attr("data-clicked", "0");
+  $("#unselectAllPayslip").css("display", "none");
+  $("#exportPayslips").css("display", "none");
+  $("#selectedSlipShow").css("display", "none");
+  $(".all-payslip-row").prop("checked", false);
+  $(".all-payslip").prop("checked", false);
+}
+
+function refreshPayslipTable() {
+  clearPayslipSelection();
+  var params = new URLSearchParams(window.location.search);
+  // After delete/archive the current page may be empty — drop page so list reloads from page 1
+  params.delete("page");
+  if ($("#payslipArchivedInput").length) {
+    params.set("archived", $("#payslipArchivedInput").val() === "1" ? "1" : "0");
+  }
+  var view = $("#payslipViewType").val();
+  if (view) {
+    params.set("view", view);
+  }
+  var qs = params.toString();
+  var next = window.location.pathname + (qs ? "?" + qs : "");
+  history.replaceState({ path: next }, "", next);
+  htmx.ajax("GET", "/payroll/filter-payslip/?" + qs, {
+    target: "#payslips-table",
+    swap: "innerHTML",
+  });
+}
+
 $("#deletePayslipBulk").click(function (e) {
   e.preventDefault();
 
@@ -366,7 +399,7 @@ $("#deletePayslipBulk").click(function (e) {
     var checkedRows = $(".payslip-checkbox").filter(":checked");
     ids = [];
     ids.push($("#selectedPayslip").attr("data-ids"));
-    ids = JSON.parse($("#selectedPayslip").attr("data-ids"));
+    ids = JSON.parse($("#selectedPayslip").attr("data-ids") || "[]");
     if ((ids.length === 0) & (checkedRows.length === 0)) {
       Swal.fire({
         text: textMessage,
@@ -393,7 +426,7 @@ $("#deletePayslipBulk").click(function (e) {
             e.preventDefault();
             ids = [];
             ids.push($("#selectedPayslip").attr("data-ids"));
-            ids = JSON.parse($("#selectedPayslip").attr("data-ids"));
+            ids = JSON.parse($("#selectedPayslip").attr("data-ids") || "[]");
           }
           $.ajax({
             type: "POST",
@@ -404,9 +437,7 @@ $("#deletePayslipBulk").click(function (e) {
             },
             success: function (response, textStatus, jqXHR) {
               if (jqXHR.status === 200) {
-                location.reload(); // Reload the current page
-              } else {
-                // console.log("Unexpected HTTP status:", jqXHR.status);
+                refreshPayslipTable();
               }
             },
           });
@@ -467,7 +498,7 @@ $("#archivePayslipBulk").off("click").on("click", function (e) {
           archive: showingArchived ? "0" : "1",
         },
         success: function () {
-          location.reload();
+          refreshPayslipTable();
         },
         error: function () {
           Swal.fire({

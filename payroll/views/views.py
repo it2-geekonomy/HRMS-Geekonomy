@@ -937,9 +937,13 @@ def delete_payslip(request, payslip_id):
         messages.error(request, _("Payslip not found."))
     except ProtectedError:
         messages.error(request, _("Something went wrong"))
-    if not Payslip.objects.filter():
-        return HttpResponse("<script>window.location.reload()</script>")
-    return redirect(filter_payslip)
+    if request.META.get("HTTP_HX_REQUEST"):
+        # Refresh the same active/archived filtered list (no full page reload)
+        return filter_payslip(request)
+    show_archived = request.GET.get("archived") in ("1", "true", "yes")
+    if show_archived:
+        return redirect(f"{reverse('view-payslip')}?archived=1")
+    return redirect(reverse("view-payslip"))
 
 
 @login_required
