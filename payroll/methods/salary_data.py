@@ -11,11 +11,11 @@ Formula: calculated_salary = (days_worked / working_days) * monthly_salary
 - working_days: month days excluding PH (Public Holiday) and WO (Week Off)
 - monthly_salary: basic_salary * 2 from active contract
 - final_salary: calculated_salary - PT (Professional Tax, default ₹200)
-- PT applied only when monthly_salary > PT_MONTHLY_THRESHOLD (₹25,000); 25000 = no PT, 25001+ = PT.
+- PT applied only when monthly_salary > PT_MONTHLY_THRESHOLD (₹24,999); 24999 = no PT, 25000+ = PT.
 """
 
 PT_DEDUCTION_DEFAULT = 200
-PT_MONTHLY_THRESHOLD = 25000  # PT applied only if monthly_salary > this (25000 no PT, 25001+ PT)
+PT_MONTHLY_THRESHOLD = 24999  # PT applied only if monthly_salary > this (24999 no PT, 25000+ PT)
 
 import calendar
 from datetime import date, timedelta
@@ -355,7 +355,7 @@ def compute_salary_data_for_employee(employee, month: int, year: int) -> dict:
             (days_worked / working_days) * monthly_salary, 2
         )
 
-    # PT ₹200 only when monthly_salary > 25000 (25000 = no PT, 25001+ = PT)
+    # PT ₹200 only when monthly_salary > 24999 (24999 = no PT, 25000+ = PT)
     pt_deduction = (
         PT_DEDUCTION_DEFAULT if (monthly_salary or 0) > PT_MONTHLY_THRESHOLD else 0
     )

@@ -237,13 +237,13 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
     return data
 
 
-PT_MONTHLY_THRESHOLD = 25000  # PT ₹200 only when monthly/gross > this (25000 no PT, 25001+ PT)
+PT_MONTHLY_THRESHOLD = 24999  # PT ₹200 only when monthly/gross > this (24999 no PT, 25000+ PT)
 
 
 def _apply_pt_threshold_to_payslip_data(data):
     """
-    If gross_pay (monthly salary) <= 25000, zero out Professional Tax deduction;
-    PT applied only when gross > 25000 (25001+). Modifies data in place.
+    If gross_pay (monthly salary) <= 24999, zero out Professional Tax deduction;
+    PT applied only when gross > 24999 (25000+). Modifies data in place.
     """
     gross = float(data.get("gross_pay") or 0)
     if gross > PT_MONTHLY_THRESHOLD:
