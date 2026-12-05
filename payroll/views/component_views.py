@@ -284,14 +284,32 @@ def payroll_calculation(employee, start_date, end_date):
     tax_deductions = calculate_tax_deduction(**kwargs)
     federal_tax = calculate_taxable_amount(**kwargs)
 
-    pt_amount = apply_professional_tax_amount(
-        [
-            pretax_deductions["pretax_deductions"],
-            post_tax_deductions["post_tax_deductions"],
-            tax_deductions["tax_deductions"],
-        ],
-        monthly_salary,
+    # Prefer PT from saved MonthlySalaryData when payslip uses that row
+    saved_pt = (
+        salary_data.get("pt_deduction")
+        if salary_data.get("from_saved_row")
+        else None
     )
+    pt_lists = [
+        pretax_deductions["pretax_deductions"],
+        post_tax_deductions["post_tax_deductions"],
+        tax_deductions["tax_deductions"],
+    ]
+    pt_amount = apply_professional_tax_amount(
+        pt_lists,
+        monthly_salary,
+        pt_amount=saved_pt,
+    )
+    # Keep saved Salary Data PT on view (threshold sync must not wipe it)
+    if salary_data.get("from_saved_row"):
+        pt_titles = ("professional tax", "pt", "professional tax (pt)")
+        for ded_list in pt_lists:
+            for item in ded_list or []:
+                if not isinstance(item, dict):
+                    continue
+                title = (item.get("title") or "").strip().lower()
+                if title in pt_titles or "professional tax" in title:
+                    item["manual"] = True
 
     total_allowance = sum(item["amount"] for item in allowances["allowances"])
     total_pretax_deduction = sum(

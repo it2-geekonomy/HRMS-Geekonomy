@@ -12,6 +12,7 @@ Formula: calculated_salary = (days_worked / working_days) * monthly_salary
 - monthly_salary: basic_salary * 2 from active contract
 - final_salary: calculated_salary - PT (Professional Tax, default ₹200)
 - PT applied only when monthly_salary > PT_MONTHLY_THRESHOLD (₹24,999); 24999 = no PT, 25000+ = PT.
+- Payslip generation prefers an existing MonthlySalaryData row (HR edits) when present.
 """
 
 PT_DEDUCTION_DEFAULT = 200
@@ -315,14 +316,17 @@ def get_lop_amount(monthly_salary, working_days, days_worked) -> float:
     return round(max(0.0, float(monthly_salary) - calculated), 2)
 
 
-def apply_professional_tax_amount(deduction_lists, monthly_salary) -> float:
+def apply_professional_tax_amount(deduction_lists, monthly_salary, pt_amount=None) -> float:
     """
-    Set Professional Tax line items to ₹200 or ₹0 (monthly salary > ₹25,000 threshold).
+    Set Professional Tax line items to the given amount, or ₹200/₹0 from threshold.
     Returns the PT amount applied.
     """
-    pt_amount = (
-        PT_DEDUCTION_DEFAULT if (monthly_salary or 0) > PT_MONTHLY_THRESHOLD else 0
-    )
+    if pt_amount is None:
+        pt_amount = (
+            PT_DEDUCTION_DEFAULT if (monthly_salary or 0) > PT_MONTHLY_THRESHOLD else 0
+        )
+    else:
+        pt_amount = float(pt_amount or 0)
     pt_titles = ("professional tax", "pt", "professional tax (pt)")
     for ded_list in deduction_lists:
         if not ded_list:
@@ -336,13 +340,47 @@ def apply_professional_tax_amount(deduction_lists, monthly_salary) -> float:
     return pt_amount
 
 
-def compute_salary_data_for_employee(employee, month: int, year: int) -> dict:
+def compute_salary_data_for_employee(
+    employee, month: int, year: int, prefer_saved_row: bool = True
+) -> dict:
     """
-    Compute salary data for one employee for the given month.
-    Uses the contract that was in effect for that month (so inactive employees
-    with contract/attendance for that period get correct salary).
-    Returns dict with days_worked, working_days, basic_salary, monthly_salary, calculated_salary.
+    Salary figures for one employee for the given month.
+
+    If prefer_saved_row and a MonthlySalaryData row exists (e.g. after HR edits),
+    use those saved values so payslip generation matches Salary Data.
+    Pass prefer_saved_row=False when regenerating Salary Data from attendance.
     """
+    if prefer_saved_row:
+        # entire() so inactive employees still resolve.
+        # Do NOT filter archived=False: if a MonthlySalaryData row exists
+        # (active or archived), payslip must use those saved values.
+        saved = (
+            MonthlySalaryData.objects.entire()
+            .filter(employee_id=employee, year=year, month=month)
+            .first()
+        )
+        if saved:
+            days_worked = float(saved.days_worked or 0)
+            working_days = int(saved.working_days or 0)
+            basic_salary = float(saved.basic_salary or 0)
+            monthly_salary = float(saved.monthly_salary or 0)
+            calculated_salary = float(saved.calculated_salary or 0)
+            pt_deduction = float(saved.pt_deduction or 0)
+            final_salary = float(saved.final_salary or 0)
+            return {
+                "employee": employee,
+                "year": year,
+                "month": month,
+                "days_worked": days_worked,
+                "working_days": working_days,
+                "basic_salary": basic_salary,
+                "monthly_salary": monthly_salary,
+                "calculated_salary": calculated_salary,
+                "pt_deduction": pt_deduction,
+                "final_salary": final_salary,
+                "from_saved_row": True,
+            }
+
     working_days = get_working_days_for_month(month, year)
     days_worked = get_days_worked_for_employee(employee.id, month, year)
     basic_salary = get_basic_salary_for_employee(employee, month=month, year=year)
@@ -372,6 +410,7 @@ def compute_salary_data_for_employee(employee, month: int, year: int) -> dict:
         "calculated_salary": calculated_salary,
         "pt_deduction": pt_deduction,
         "final_salary": final_salary,
+        "from_saved_row": False,
     }
 
 

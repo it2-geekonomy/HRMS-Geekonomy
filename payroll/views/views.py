@@ -1285,7 +1285,10 @@ def generate_salary_data(request):
     skipped = []
     for employee in employees:
         try:
-            data = compute_salary_data_for_employee(employee, month, year)
+            # Always recalculate from attendance/contract when generating Salary Data
+            data = compute_salary_data_for_employee(
+                employee, month, year, prefer_saved_row=False
+            )
         except Exception:
             skipped.append(employee)
             continue
