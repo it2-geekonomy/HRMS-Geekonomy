@@ -1,10 +1,10 @@
 {% load i18n %}
-<div class="oh-modal__dialog-header pb-0">
-    <h2 class="oh-modal__dialog-title" id="arrearsLogModalLabel">
+<div class="oh-modal__dialog-header pb-0" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;">
+    <h2 class="oh-modal__dialog-title" id="arrearsLogModalLabel" style="margin: 0; padding-right: 0; flex: 1 1 auto; min-width: 0; line-height: 1.35;">
         {% trans "Arrears Log" %} – {{ salary_data.employee_id.get_full_name }}
         {% if salary_data.employee_id.employee_badge_id %}({{ salary_data.employee_id.employee_badge_id }}){% endif %}
     </h2>
-    <button type="button" class="oh-modal__close" aria-label="Close" data-dismiss="oh-modal">
+    <button type="button" class="oh-modal__close" aria-label="Close" data-dismiss="oh-modal" style="position: static; top: auto; right: auto; flex: 0 0 auto; line-height: 1; padding: 0;">
         <ion-icon name="close-outline"></ion-icon>
     </button>
 </div>
