@@ -63,7 +63,7 @@ def _restore_attendance_type_from_hours(work_record):
         from attendance.methods.utils import is_late_login
 
         att = work_record.attendance_id if work_record.attendance_id_id else None
-        if att:
+        if att and not getattr(att, "late_login_excused", False):
             late = is_late_login(work_record.date, att.attendance_clock_in)
     except Exception:
         late = False

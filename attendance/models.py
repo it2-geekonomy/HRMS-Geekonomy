@@ -219,6 +219,14 @@ class Attendance(HorillaModel):
         max_length=18, null=True, choices=status, default="update_request"
     )
     is_holiday = models.BooleanField(default=False)
+    late_login_excused = models.BooleanField(
+        default=False,
+        verbose_name=_("Late login excused"),
+        help_text=_(
+            "Set when an LH (Late Login Half Day) attendance request is approved "
+            "with >= 8 hours worked, allowing WorkRecords to mark Present (P)."
+        ),
+    )
     requested_data = models.JSONField(null=True, editable=False)
     objects = HorillaCompanyManager(
         related_company_field="employee_id__employee_work_info__company_id"
@@ -661,6 +669,11 @@ class AttendanceRequestLog(HorillaModel):
         blank=True,
         verbose_name=_("Employee request note"),
         help_text=_("Reason or description the employee entered (snapshotted on approval)."),
+    )
+    approval_note = models.TextField(
+        blank=True,
+        verbose_name=_("Approval note"),
+        help_text=_("Reason entered by manager/HR when approving (e.g. for LH requests)."),
     )
     requested_data_snapshot = models.JSONField(
         null=True,

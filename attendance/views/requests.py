@@ -41,10 +41,12 @@ from attendance.forms import (
 from attendance.methods.utils import (
     get_diff_dict,
     get_employee_last_name,
+    is_late_login,
     paginator_qry,
     parse_attendance_requested_data,
     recalculate_worked_hour_from_clock,
     shift_schedule_today,
+    strtime_seconds,
 )
 from attendance.models import (
     Attendance,
@@ -52,6 +54,7 @@ from attendance.models import (
     AttendanceLateComeEarlyOut,
     AttendanceRequestLog,
     BatchAttendance,
+    WorkRecords,
 )
 from attendance.views.clock_in_out import early_out, late_come
 from base.methods import (
@@ -332,6 +335,35 @@ def _approver_display_for_email_recovery_row(attendance_pk, body: str):
     return u.get_full_name() or u.get_username() or u.email
 
 
+def _attendance_worked_seconds(attendance):
+    worked = getattr(attendance, "at_work_second", None)
+    if worked is None:
+        worked = strtime_seconds(getattr(attendance, "attendance_worked_hour", None)) or 0
+    return worked or 0
+
+
+def _is_lh_attendance_request(attendance):
+    """
+    True when this request is for an LH (Late Login Half Day) day.
+
+    Raising a request sets attendance_validated=False, so the work record
+    becomes CONF. Detect LH from the current late clock-in and hours, not
+    only from the live work-record type.
+    """
+    if not attendance or not getattr(attendance, "employee_id_id", None) or not attendance.attendance_date:
+        return False
+    if WorkRecords.objects.entire().filter(
+        employee_id=attendance.employee_id_id,
+        date=attendance.attendance_date,
+        work_record_type="LH",
+    ).exists():
+        return True
+    # LH is late login on a day that already qualifies as FDP/HDP (>= 2 hours).
+    if not is_late_login(attendance.attendance_date, attendance.attendance_clock_in):
+        return False
+    return _attendance_worked_seconds(attendance) >= 7200
+
+
 def _log_attendance_request_action(
     employee_id,
     action,
@@ -339,6 +371,7 @@ def _log_attendance_request_action(
     attendance=None,
     description="",
     employee_request_note="",
+    approval_note="",
     requested_data_snapshot=None,
     attendance_snapshot=None,
 ):
@@ -360,6 +393,7 @@ def _log_attendance_request_action(
         performed_by=request_user,
         description=(description[:2000] if description else ""),
         employee_request_note=(employee_request_note[:4000] if employee_request_note else ""),
+        approval_note=(approval_note[:4000] if approval_note else ""),
         requested_data_snapshot=requested_data_snapshot,
         attendance_snapshot=attendance_snapshot,
     )
@@ -839,13 +873,8 @@ def attendance_request_changes(request, attendance_id):
 
 
 @login_required
-def validate_attendance_request(request, attendance_id):
-    """
-    This method to validate the requested attendance
-    args:
-        attendance_id : attendance id
-    """
-    attendance = Attendance.objects.get(id=attendance_id)
+def _build_validate_attendance_context(request, attendance):
+    """Build template context for individual attendance request modal."""
     first_dict = attendance.serialize()
     empty_data = {
         "employee_id": None,
@@ -868,7 +897,7 @@ def validate_attendance_request(request, attendance_id):
     previous_instance_id = next_instance_id = attendance.pk
     if requests_ids_json:
         previous_instance_id, next_instance_id = closest_numbers(
-            json.loads(requests_ids_json), attendance_id
+            json.loads(requests_ids_json), attendance.id
         )
     # Show Approve/Edit only for others' requests (not own), except allowlist
     is_own_request = (
@@ -913,18 +942,31 @@ def validate_attendance_request(request, attendance_id):
         **diff_data,
     }
     no_biometric_data = attendance.request_type == "create_request"
+    is_lh_request = _is_lh_attendance_request(attendance)
+    return {
+        "data": data,
+        "attendance": attendance,
+        "previous": previous_instance_id,
+        "next": next_instance_id,
+        "requests_ids": requests_ids_json,
+        "can_approve_attendance": can_approve,
+        "no_biometric_data": no_biometric_data,
+        "is_lh_request": is_lh_request,
+    }
+
+
+def validate_attendance_request(request, attendance_id):
+    """
+    This method to validate the requested attendance
+    args:
+        attendance_id : attendance id
+    """
+    attendance = Attendance.objects.get(id=attendance_id)
+    context = _build_validate_attendance_context(request, attendance)
     return render(
         request,
         "requests/attendance/individual_view.html",
-        {
-            "data": data,
-            "attendance": attendance,
-            "previous": previous_instance_id,
-            "next": next_instance_id,
-            "requests_ids": requests_ids_json,
-            "can_approve_attendance": can_approve,
-            "no_biometric_data": no_biometric_data,
-        },
+        context,
     )
 
 
@@ -954,6 +996,27 @@ def approve_validate_attendance_request(request, attendance_id):
                 {"message": error_msg},
             )
         return redirect(reverse("request-attendance-view"))
+    is_lh_request = _is_lh_attendance_request(attendance)
+    approval_note = (
+        request.POST.get("approval_note")
+        or request.GET.get("approval_note")
+        or ""
+    ).strip()
+    if is_lh_request and not approval_note:
+        error_msg = _(
+            "Approval note is required when approving a Late Login (LH) attendance request."
+        )
+        if request.headers.get("HX-Request"):
+            context = _build_validate_attendance_context(request, attendance)
+            context["approval_note_error"] = error_msg
+            return render(
+                request,
+                "requests/attendance/individual_view.html",
+                context,
+            )
+        messages.error(request, error_msg)
+        return HttpResponseRedirect(request.META.get("HTTP_REFERER", reverse("request-attendance-view")))
+
     approval_employee_note = (attendance.request_description or "").strip()
     prev_attendance_date = attendance.attendance_date
     prev_attendance_clock_in_date = attendance.attendance_clock_in_date
@@ -963,6 +1026,7 @@ def approve_validate_attendance_request(request, attendance_id):
     attendance.is_validate_request = False
     attendance.request_description = None
     attendance.save()
+    sync_work_record_needed = False
     if attendance.requested_data is not None:
         requested_data = parse_attendance_requested_data(attendance.requested_data)
         if requested_data:
@@ -977,9 +1041,22 @@ def approve_validate_attendance_request(request, attendance_id):
             attendance = Attendance.objects.get(id=attendance_id)
             recalculate_worked_hour_from_clock(attendance)
             attendance.save()
-            # Explicitly trigger the signal to update WorkRecords after approval
-            from attendance.signals import attendance_post_save as _attendance_sync_work_record
-            _attendance_sync_work_record(sender=Attendance, instance=attendance, created=False)
+            sync_work_record_needed = True
+
+    worked_seconds = _attendance_worked_seconds(attendance)
+    if is_lh_request and worked_seconds >= 28800:
+        Attendance.objects.entire().filter(id=attendance_id).update(
+            late_login_excused=True
+        )
+        attendance.late_login_excused = True
+    if is_lh_request:
+        # Always rebuild the work record after an LH approval.
+        sync_work_record_needed = True
+
+    if sync_work_record_needed:
+        # Explicitly trigger the signal to update WorkRecords after approval
+        from attendance.signals import attendance_post_save as _attendance_sync_work_record
+        _attendance_sync_work_record(sender=Attendance, instance=attendance, created=False)
 
     if (
         attendance.attendance_clock_out is None
@@ -1032,6 +1109,7 @@ def approve_validate_attendance_request(request, attendance_id):
         attendance=attendance,
         description=_("Approved for %(date)s") % {"date": attendance.attendance_date},
         employee_request_note=approval_employee_note,
+        approval_note=approval_note,
     )
     messages.success(request, _("Attendance request has been approved"))
     employee = attendance.employee_id
@@ -1219,6 +1297,7 @@ def bulk_approve_attendance_request(request):
     ids = request.POST["ids"]
     ids = json.loads(ids)
     current_employee_id = getattr(request.user.employee_get, "id", None) if getattr(request.user, "employee_get", None) else None
+    skipped_lh = 0
     for attendance_id in ids:
         attendance = Attendance.objects.get(id=attendance_id)
         if (
@@ -1226,6 +1305,9 @@ def bulk_approve_attendance_request(request):
             and attendance.employee_id_id == current_employee_id
             and not _employee_may_self_approve_attendance(attendance.employee_id)
         ):
+            continue
+        if _is_lh_attendance_request(attendance):
+            skipped_lh += 1
             continue
         approval_employee_note = (attendance.request_description or "").strip()
         prev_attendance_date = attendance.attendance_date
@@ -1343,6 +1425,14 @@ def bulk_approve_attendance_request(request):
             send_attendance_request_approved_emails(request, attendance)
         except Exception as e:
             logger.exception("Attendance request approved email failed (bulk): %s", e)
+    if skipped_lh:
+        messages.warning(
+            request,
+            _(
+                "%(count)s Late Login (LH) request(s) were skipped because LH requests require an individual approval note."
+            )
+            % {"count": skipped_lh},
+        )
     return HttpResponse("success")
 
 
@@ -1541,6 +1631,7 @@ def _attendance_request_log_row_matches_search(row, needle: str) -> bool:
                 parts.append(str(fin.get(k) or ""))
         parts.append(str(row.log.description or ""))
         parts.append(str(getattr(row.log, "employee_request_note", None) or ""))
+        parts.append(str(getattr(row.log, "approval_note", None) or ""))
         parts.append(str(getattr(row, "display_request_note", None) or ""))
         parts.append(str(row.log.performed_at))
     else:

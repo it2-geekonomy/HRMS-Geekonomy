@@ -57,6 +57,7 @@
                     <div class="oh-sticky-table__th">{% trans "Requested at" %}</div>
                     <div class="oh-sticky-table__th">{% trans "Status" %}</div>
                     <div class="oh-sticky-table__th">{% trans "Action by" %}</div>
+                    <div class="oh-sticky-table__th">{% trans "Approval note" %}</div>
                     <div class="oh-sticky-table__th">{% trans "Action at" %}</div>
                     <div class="oh-sticky-table__th">{% trans "Final check-in" %}</div>
                     <div class="oh-sticky-table__th">{% trans "Final check-out" %}</div>
@@ -118,6 +119,13 @@
                             —
                         {% endif %}
                     </div>
+                    <div class="oh-sticky-table__td">
+                        {% if row.log.approval_note %}
+                            {{ row.log.approval_note|linebreaksbr }}
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </div>
                     <div class="oh-sticky-table__td">{{ row.log.performed_at }}</div>
                     <div class="oh-sticky-table__td timeformat_changer">
                         {% if row.attendance_snapshot.attendance_clock_in %}
@@ -163,6 +171,9 @@
                         {% else %}
                             <span class="text-muted" title="{% trans 'This row comes from EmailLog (no matching activity log). Older logs only kept the first 255 characters of the email, so the approver line was often cut off. Run migrations and new approval emails store the full body so the approver can be read here.' %}">—</span>
                         {% endif %}
+                    </div>
+                    <div class="oh-sticky-table__td">
+                        <span class="text-muted">—</span>
                     </div>
                     <div class="oh-sticky-table__td">{{ row.performed_at }}</div>
                     <div class="oh-sticky-table__td timeformat_changer">

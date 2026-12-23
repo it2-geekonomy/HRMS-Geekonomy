@@ -65,10 +65,13 @@ class Command(BaseCommand):
             elif at_work_second < MP_THRESHOLD_SECONDS and attendance.attendance_date != today:
                 is_missing_punch = True
 
-            late = is_late_login(
-                attendance.attendance_date,
-                attendance.attendance_clock_in,
-                late_off_dates_cache,
+            late = (
+                not getattr(attendance, "late_login_excused", False)
+                and is_late_login(
+                    attendance.attendance_date,
+                    attendance.attendance_clock_in,
+                    late_off_dates_cache,
+                )
             )
             
             # Determine status
@@ -112,6 +115,8 @@ class Command(BaseCommand):
                             work_record.at_work_second = at_work_second
                             if new_status == "LH" and attendance.attendance_validated:
                                 work_record.day_percentage = 0.50
+                            elif new_status == "FDP" and attendance.attendance_validated:
+                                work_record.day_percentage = 1.00
                             work_record.save()
                         updated_count += 1
                         

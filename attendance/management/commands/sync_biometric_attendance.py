@@ -738,10 +738,14 @@ class Command(BaseCommand):
                                 else:
                                     status, message = "ABS", "Absent"
 
-                                if status in ("FDP", "HDP") and is_late_login(
-                                    att.attendance_date,
-                                    att.attendance_clock_in,
-                                    late_off_dates_cache,
+                                if (
+                                    not getattr(att, "late_login_excused", False)
+                                    and status in ("FDP", "HDP")
+                                    and is_late_login(
+                                        att.attendance_date,
+                                        att.attendance_clock_in,
+                                        late_off_dates_cache,
+                                    )
                                 ):
                                     status, message = "LH", late_login_message()
                                 

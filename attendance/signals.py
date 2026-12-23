@@ -107,8 +107,10 @@ def attendance_post_save(sender, instance, **kwargs):
         # Fallback - should not reach here normally
         status, message = "ABS", _("Absent")
 
-    late_login = status in ("FDP", "HDP") and is_late_login(
-        instance.attendance_date, instance.attendance_clock_in
+    late_login = (
+        not getattr(instance, "late_login_excused", False)
+        and status in ("FDP", "HDP")
+        and is_late_login(instance.attendance_date, instance.attendance_clock_in)
     )
     if late_login:
         status, message = "LH", late_login_message()
