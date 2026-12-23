@@ -65,7 +65,12 @@
                             </div>
                         </div>
                         {% endif %}
-                        <div class="oh-sticky-table__td ps-4">{{holiday.name}}</div>
+                        <div class="oh-sticky-table__td ps-4">
+                            {{holiday.name}}
+                            {% if not holiday.is_active %}
+                                <span class="oh-badge oh-badge--secondary ms-1" style="font-size: 11px;">{% trans "Archived" %}</span>
+                            {% endif %}
+                        </div>
                         <div class="oh-sticky-table__td dateformat_changer">
                             {{holiday.start_date}}
                         </div>
@@ -92,6 +97,15 @@
                                         title="{% trans 'Duplicate' %}" style="cursor: pointer;"
                                         class="oh-btn oh-btn--light-bkg w-100">
                                         <ion-icon name="copy-outline"></ion-icon>
+                                    </a>
+                                {% endif %}
+                                {% if perms.base.change_holidays %}
+                                    <a class="oh-btn oh-btn--light-bkg w-100"
+                                        hx-confirm="{% if holiday.is_active %}{% trans 'Are you sure you want to archive this holiday?' %}{% else %}{% trans 'Are you sure you want to restore this holiday?' %}{% endif %}"
+                                        hx-post="{% url 'holiday-archive' holiday.id %}?{{pd}}"
+                                        hx-target="#holidays"
+                                        title="{% if holiday.is_active %}{% trans 'Archive' %}{% else %}{% trans 'Restore' %}{% endif %}">
+                                        <ion-icon name="{% if holiday.is_active %}archive-outline{% else %}arrow-undo-outline{% endif %}"></ion-icon>
                                     </a>
                                 {% endif %}
                                 {% if perms.base.delete_holidays %}

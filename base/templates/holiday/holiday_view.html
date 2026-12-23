@@ -12,34 +12,31 @@
     <!-- end of title -->
 
     <div class="oh-main__titlebar oh-main__titlebar--right">
-            {% if holidays %}
-                <!-- start of search -->
-                <div class="oh-input-group oh-input__search-group" :class="searchShow ? 'oh-input__search-group--show' : ''">
-                    <ion-icon name="search-outline" class="oh-input-group__icon oh-input-group__icon--left"></ion-icon>
-                    <input id="searchHoliday" type="text" class="oh-input oh-input__icon" aria-label="Search Input"
-                        placeholder="{% trans 'Search' %}" name="search" hx-get="{% url 'holiday-filter' %}" hx-trigger="keyup"
-                        hx-target="#holidays" />
-                </div>
-                <!-- end of search -->
-            {% endif %}
+            <!-- start of search -->
+            <div class="oh-input-group oh-input__search-group" :class="searchShow ? 'oh-input__search-group--show' : ''">
+                <ion-icon name="search-outline" class="oh-input-group__icon oh-input-group__icon--left"></ion-icon>
+                <input id="searchHoliday" type="text" class="oh-input oh-input__icon" aria-label="Search Input"
+                    placeholder="{% trans 'Search' %}" name="search" hx-get="{% url 'holiday-filter' %}" hx-trigger="keyup"
+                    hx-include="#filterForm"
+                    hx-target="#holidays" />
+            </div>
+            <!-- end of search -->
 
             <!-- start of Nav bar buttons -->
             <div class="oh-main__titlebar-button-container">
 
-                {% if holidays %}
-                    <!-- start of filter -->
-                    <div class="oh-dropdown" x-data="{open: false}">
-                        <button class="oh-btn ml-2" @click="open = !open">
-                            <ion-icon name="filter" class="mr-1"></ion-icon>{% trans "Filter" %}
-                            <div id="filterCount"></div>
-                        </button>
-                        {% include "holiday/holiday_filter.html" %}
-                    </div>
-                    <!-- end of filter -->
-                {% endif %}
+                <!-- start of filter -->
+                <div class="oh-dropdown" x-data="{open: false}">
+                    <button class="oh-btn ml-2" @click="open = !open">
+                        <ion-icon name="filter" class="mr-1"></ion-icon>{% trans "Filter" %}
+                        <div id="filterCount"></div>
+                    </button>
+                    {% include "holiday/holiday_filter.html" %}
+                </div>
+                <!-- end of filter -->
 
                 <!-- start of Actions -->
-                {% if perms.base.add_holidays or perms.base.delete_holidays %}
+                {% if perms.base.add_holidays or perms.base.change_holidays or perms.base.delete_holidays %}
                 <div class="oh-dropdown ml-2" x-data="{open: false}">
                     <button class="oh-btn oh-btn--dropdown" @click="open = !open" @click.outside="open = false">
                         {% trans "Actions" %}
@@ -59,6 +56,17 @@
                                             data-target="#holidayExportModal" hx-target="#holidayExportModalTarget"
                                             hx-get="{% url 'holiday-info-export' %}">{% trans "Export" %}</a>
                                     </li>
+                                {% endif %}
+                                {% if perms.base.change_holidays %}
+                                    <li class="oh-dropdown__item">
+                                        <a href="#" id="bulkHolidaysArchive" class="oh-dropdown__link"
+                                            data-action="archive">{% trans "Archive" %}</a>
+                                    </li>
+                                    <li class="oh-dropdown__item">
+                                        <a href="#" id="bulkHolidaysRestore" class="oh-dropdown__link"
+                                            data-action="restore">{% trans "Restore" %}</a>
+                                    </li>
+                                    <span id="bulkHolidaysArchiveSpan" hx-vals="" hx-post="{% url 'holidays-bulk-archive' %}" hx-include="#filterForm" hx-target="#holidays"></span>
                                 {% endif %}
                                 {% if perms.base.delete_holidays %}
                                     <li class="oh-dropdown__item">
@@ -98,6 +106,23 @@
 
 <div class="oh-checkpoint-badge mb-2" id="selectedHolidays" data-ids="[]" data-clicked="" style="display: none">
     {% trans "Selected Holidays" %}
+</div>
+
+<div class="oh-wrapper">
+    <div class="d-flex flex-row-reverse mb-2">
+        <span class="me-3" onclick="$('#holidayIsActiveFilter').val('false');$('.filterButton').click()" style="cursor: pointer">
+            <span class="oh-dot oh-dot--small me-1" style="background-color: #6c757d"></span>
+            {% trans "Archived" %}
+        </span>
+        <span class="me-3" onclick="$('#holidayIsActiveFilter').val('true');$('.filterButton').click()" style="cursor: pointer">
+            <span class="oh-dot oh-dot--small me-1" style="background-color: #28a745"></span>
+            {% trans "Active" %}
+        </span>
+        <span class="me-3" onclick="$('#holidayIsActiveFilter').val('all');$('.filterButton').click()" style="cursor: pointer">
+            <span class="oh-dot oh-dot--small me-1" style="background-color: #007bff"></span>
+            {% trans "All" %}
+        </span>
+    </div>
 </div>
 
 <!--start of holiday display  -->

@@ -7185,7 +7185,7 @@ def get_upcoming_holidays(request):
     today = timezone.localdate()
     current_year = today.year
     holidays = Holidays.objects.filter(
-        start_date__year=current_year, start_date__gte=today
+        is_active=True, start_date__year=current_year, start_date__gte=today
     ).order_by("start_date")
     colors = generate_colors(len(holidays))
     for i, holiday in enumerate(holidays):
@@ -7470,11 +7470,12 @@ def holiday_view(request):
     Returns:
     GET : return holiday view  template
     """
-    queryset = Holidays.objects.all()[::-1]
+    show_archived = request.GET.get("is_active") == "false"
+    queryset = Holidays.objects.filter(is_active=not show_archived)[::-1]
     previous_data = request.GET.urlencode()
     page_number = request.GET.get("page")
     page_obj = paginator_qry(queryset, page_number)
-    holiday_filter = HolidayFilter()
+    holiday_filter = HolidayFilter(request.GET)
 
     return render(
         request,
@@ -7483,6 +7484,7 @@ def holiday_view(request):
             "holidays": page_obj,
             "form": holiday_filter.form,
             "pd": previous_data,
+            "show_archived": show_archived,
         },
     )
 
@@ -7499,7 +7501,13 @@ def holiday_filter(request):
     Returns:
     GET : return holiday view template
     """
-    queryset = Holidays.objects.all()
+    is_active_param = request.GET.get("is_active")
+    if is_active_param == "false":
+        queryset = Holidays.objects.filter(is_active=False)
+    elif is_active_param == "all":
+        queryset = Holidays.objects.all()
+    else:
+        queryset = Holidays.objects.filter(is_active=True)
     previous_data = request.GET.urlencode()
     holiday_filter = HolidayFilter(request.GET, queryset).qs
     if request.GET.get("sortby"):
@@ -7511,7 +7519,12 @@ def holiday_filter(request):
     return render(
         request,
         "holiday/holiday.html",
-        {"holidays": page_obj, "pd": previous_data, "filter_dict": data_dict},
+        {
+            "holidays": page_obj,
+            "pd": previous_data,
+            "filter_dict": data_dict,
+            "show_archived": is_active_param == "false",
+        },
     )
 
 
@@ -7589,6 +7602,46 @@ def bulk_holiday_delete(request):
         request, _("{} Holidays have been successfully deleted.".format(deleted_count))
     )
     return redirect("holiday-filter")
+
+
+@login_required
+@hx_request_required
+@permission_required("base.change_holidays")
+def holiday_archive(request, obj_id):
+    """Toggle archive/restore (is_active) on a single holiday."""
+    query_string = request.GET.urlencode()
+    holiday = Holidays.objects.filter(id=obj_id).first()
+    if not holiday:
+        messages.error(request, _("Holiday not found."))
+    else:
+        holiday.is_active = not holiday.is_active
+        holiday.save(update_fields=["is_active"])
+        if holiday.is_active:
+            messages.success(request, _("Holiday restored successfully."))
+        else:
+            messages.success(request, _("Holiday archived successfully."))
+    return redirect(f"/holiday-filter?{query_string}")
+
+
+@login_required
+@require_http_methods(["POST"])
+@permission_required("base.change_holidays")
+def bulk_holiday_archive(request):
+    """Archive or restore multiple selected holidays."""
+    ids = request.POST.getlist("ids")
+    action = request.POST.get("action", "archive")
+    new_active = action == "restore"
+    updated_count = Holidays.objects.filter(id__in=ids).update(is_active=new_active)
+    if new_active:
+        messages.success(
+            request, _("{} Holiday(s) restored successfully.").format(updated_count)
+        )
+    else:
+        messages.success(
+            request, _("{} Holiday(s) archived successfully.").format(updated_count)
+        )
+    query_string = request.GET.urlencode()
+    return redirect(f"/holiday-filter?{query_string}")
 
 
 @login_required

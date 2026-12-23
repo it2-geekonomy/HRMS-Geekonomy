@@ -1086,6 +1086,12 @@ urlpatterns = [
     path(
         "holidays-bulk-delete", views.bulk_holiday_delete, name="holidays-bulk-delete"
     ),
+    path("holiday-archive/<int:obj_id>", views.holiday_archive, name="holiday-archive"),
+    path(
+        "holidays-bulk-archive",
+        views.bulk_holiday_archive,
+        name="holidays-bulk-archive",
+    ),
     path("holiday-filter", views.holiday_filter, name="holiday-filter"),
     path("holiday-select/", views.holiday_select, name="holiday-select"),
     path(

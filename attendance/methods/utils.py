@@ -393,7 +393,7 @@ def attendance_day_checking(attendance_date, minimum_hour):
 
     # Taking all holidays into a list
     leaves = []
-    holidays = Holidays.objects.all()
+    holidays = Holidays.objects.filter(is_active=True)
     for holi in holidays:
         start_date = holi.start_date
         end_date = holi.end_date
@@ -461,7 +461,8 @@ def monthly_holiday_dates(month, year):
     
     holidays = Holidays.objects.filter(
         Q(recurring=False, start_date__month=month, start_date__year=year)
-        | Q(recurring=True, start_date__month=month, start_date__year__lte=year, end_date__gte=month_end)
+        | Q(recurring=True, start_date__month=month, start_date__year__lte=year, end_date__gte=month_end),
+        is_active=True,
     )
     
     # For recurring holidays, return the date with the query year instead of the original year
@@ -486,7 +487,8 @@ def monthly_holiday_dates_with_names(month, year):
             start_date__month=month,
             start_date__year__lte=year,
             end_date__gte=month_end,
-        )
+        ),
+        is_active=True,
     )
 
     result = {}

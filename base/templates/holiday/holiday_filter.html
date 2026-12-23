@@ -1,5 +1,6 @@
 {% load i18n %}
 <form hx-get="{% url 'holiday-filter' %}" hx-target="#holidays" id="filterForm" onsubmit="event.preventDefault()">
+    <input type="hidden" id="holidayIsActiveFilter" name="is_active" value="{{ request.GET.is_active|default:'true' }}" />
     <div class="oh-dropdown__menu oh-dropdown__menu--right oh-dropdown__filter p-4" x-show="open"
         @click.outside="open = false" style="display: none">
         <div class="oh-dropdown__filter-body">

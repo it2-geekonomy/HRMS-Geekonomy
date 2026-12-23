@@ -1836,7 +1836,9 @@ class Holidays(HorillaModel):
                     `start_date` and `end_date` (inclusive).
         """
         today = today or date.today()
-        return Holidays.objects.filter(start_date__lte=today, end_date__gte=today)
+        return Holidays.objects.filter(
+            is_active=True, start_date__lte=today, end_date__gte=today
+        )
 
 
 class CompanyLeaves(HorillaModel):

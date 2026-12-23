@@ -325,6 +325,42 @@ $("#bulkHolidaysDelete").click(function (e) {
   });
 });
 
+$("#bulkHolidaysArchive, #bulkHolidaysRestore").click(function (e) {
+  e.preventDefault();
+  var action = $(this).data("action") || "archive";
+  var ids = JSON.parse($("#selectedHolidays").attr("data-ids") || "[]");
+  if (ids.length === 0) {
+    Swal.fire({
+      text: "Please select at least one holiday.",
+      icon: "warning",
+      confirmButtonText: "Close",
+    });
+    return;
+  }
+  var msg =
+    action === "restore"
+      ? "Are you sure you want to restore the selected holiday(s)?"
+      : "Are you sure you want to archive the selected holiday(s)?";
+  Swal.fire({
+    text: msg,
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonColor: "#008000",
+    cancelButtonColor: "#d33",
+    confirmButtonText: "Confirm",
+  }).then(function (result) {
+    if (result.isConfirmed) {
+      var hxValue = JSON.stringify(ids);
+      $("#bulkHolidaysArchiveSpan").attr(
+        "hx-vals",
+        JSON.stringify({ ids: ids, action: action })
+      );
+      $("#unselectAllHolidays").click();
+      $("#bulkHolidaysArchiveSpan").click();
+    }
+  });
+});
+
 $(".holidaysInfoImport").click(function (e) {
   e.preventDefault();
   var languageCode = null;

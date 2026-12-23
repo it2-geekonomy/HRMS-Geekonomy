@@ -417,7 +417,7 @@ def undo_work_type():
 def recurring_holiday():
     from .models import Holidays
 
-    recurring_holidays = Holidays.objects.filter(recurring=True)
+    recurring_holidays = Holidays.objects.filter(is_active=True, recurring=True)
     today = datetime.now()
     # Looping through all recurring holiday
     for recurring_holiday in recurring_holidays:

@@ -3020,7 +3020,7 @@ def dashboard(request):
     rejected = LeaveRequest.objects.filter(
         status="rejected", start_date__month=today.month
     )
-    holidays = Holidays.objects.filter(start_date__gte=today)
+    holidays = Holidays.objects.filter(is_active=True, start_date__gte=today)
     next_holiday = holidays.order_by("start_date").first() if holidays else None
 
     context = {
@@ -3056,7 +3056,7 @@ def employee_dashboard(request):
     approved = leave_requests.filter(status="approved")
     rejected = leave_requests.filter(status="rejected")
 
-    holidays = Holidays.objects.filter(start_date__gte=today)
+    holidays = Holidays.objects.filter(is_active=True, start_date__gte=today)
     next_holiday = (
         holidays.order_by("start_date").first() if holidays.exists() else None
     )

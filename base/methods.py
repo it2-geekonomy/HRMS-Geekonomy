@@ -866,7 +866,8 @@ def is_holiday(date):
     holiday = Holidays.objects.filter(
         Q(recurring=True, start_date__month=date.month, start_date__day=date.day, 
           start_date__year__lte=date.year, end_date__gte=date)
-        | Q(recurring=False, start_date=date)
+        | Q(recurring=False, start_date=date),
+        is_active=True,
     ).first()
     return holiday if holiday else False
 
@@ -934,7 +935,7 @@ def get_holiday_dates(range_start: date, range_end: date) -> list:
     query = Q()
     for check_date in pay_range_dates:
         query |= Q(start_date__lte=check_date, end_date__gte=check_date)
-    holidays = Holidays.objects.filter(query)
+    holidays = Holidays.objects.filter(query, is_active=True)
     holiday_dates = set([])
     for holiday in holidays:
         holiday_dates = holiday_dates | (
