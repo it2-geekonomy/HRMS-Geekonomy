@@ -955,6 +955,7 @@ def _build_validate_attendance_context(request, attendance):
     }
 
 
+@login_required
 def validate_attendance_request(request, attendance_id):
     """
     This method to validate the requested attendance
