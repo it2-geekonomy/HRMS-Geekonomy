@@ -16,7 +16,7 @@ from django.db.models import Q, Sum
 from django.http import HttpResponse
 from django.utils.translation import gettext_lazy as _
 
-from base.methods import get_pagination
+from base.methods import get_pagination, is_alternate_saturday_week_off
 from base.models import WEEK_DAYS, CompanyLeaveDateOverride, CompanyLeaves, Holidays
 from employee.models import Employee
 from horilla.horilla_settings import HORILLA_DATE_FORMATS, HORILLA_TIME_FORMATS
@@ -36,12 +36,12 @@ MONTH_MAPPING = {
     "december": 12,
 }
 
-# One-time alternating Saturday cycle shift requested by business:
-# - 2026-03-21 is treated as week off.
-# - From 2026-03-28 onward, alternate Saturday parity is flipped so
-#   2026-03-28 is working and 2026-04-04 becomes week off.
-SATURDAY_ONE_TIME_WEEK_OFF = date(2026, 3, 21)
-SATURDAY_ALTERNATE_SHIFT_START = date(2026, 3, 28)
+# Saturday week-off cycle lives in base.methods so calendar, attendance,
+# and payroll all use the same alternate-Saturday rule.
+from base.methods import (  # noqa: E402
+    SATURDAY_ALTERNATE_SHIFT_START,
+    SATURDAY_ONE_TIME_WEEK_OFF,
+)
 
 
 def format_time(seconds):
@@ -553,27 +553,27 @@ def monthly_leave_days(month, year):
             has_even_pattern = len(set(week_indices) & even_pattern) >= 2
             
             if has_odd_pattern and not has_even_pattern:
-                # Alternating pattern: odd ISO weeks are off
+                # Alternating pattern. Saturdays use the shared week-count
+                # cycle so 2027-01-09 is WO and 2027-01-16 is working.
                 for date_obj in weekday_dates:
-                    iso_week = date_obj.isocalendar()[1]
-                    is_week_off = iso_week % 2 == 1
-                    if (
-                        weekday == 5
-                        and date_obj >= SATURDAY_ALTERNATE_SHIFT_START
-                    ):
-                        is_week_off = not is_week_off
+                    if weekday == 5:
+                        is_week_off = is_alternate_saturday_week_off(date_obj)
+                    else:
+                        is_week_off = date_obj.isocalendar()[1] % 2 == 1
                     if is_week_off and date_obj not in leave_dates:
                         leave_dates.append(date_obj)
             elif has_even_pattern and not has_odd_pattern:
                 # Alternating pattern: even ISO weeks are off
                 for date_obj in weekday_dates:
-                    iso_week = date_obj.isocalendar()[1]
-                    is_week_off = iso_week % 2 == 0
-                    if (
-                        weekday == 5
-                        and date_obj >= SATURDAY_ALTERNATE_SHIFT_START
-                    ):
-                        is_week_off = not is_week_off
+                    if weekday == 5:
+                        is_week_off = not is_alternate_saturday_week_off(date_obj)
+                        if date_obj == SATURDAY_ONE_TIME_WEEK_OFF:
+                            is_week_off = True
+                    else:
+                        iso_week = date_obj.isocalendar()[1]
+                        is_week_off = iso_week % 2 == 0
+                        if date_obj >= SATURDAY_ALTERNATE_SHIFT_START:
+                            is_week_off = not is_week_off
                     if is_week_off and date_obj not in leave_dates:
                         leave_dates.append(date_obj)
             else:

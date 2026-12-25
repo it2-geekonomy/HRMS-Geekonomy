@@ -872,6 +872,44 @@ def is_holiday(date):
     return holiday if holiday else False
 
 
+# Alternate Saturday cycle used by the attendance calendar.
+# Before 2026-03-28, odd ISO weeks are week off.
+# 2026-03-21 is a one-time week off.
+# From 2026-03-28, 2026-03-28 is working and 2026-04-04 is week off,
+# then every other Saturday. Count weeks from that anchor so a 53-week
+# ISO year cannot flip the cycle (2027-01-09 stays WO, 2027-01-16 working).
+SATURDAY_ONE_TIME_WEEK_OFF = date(2026, 3, 21)
+SATURDAY_ALTERNATE_SHIFT_START = date(2026, 3, 28)
+SATURDAY_WEEK_OFF_ANCHOR = date(2026, 4, 4)
+
+
+def is_alternate_saturday_week_off(day):
+    """Return True when this Saturday is a company week off."""
+    if not day or day.weekday() != 5:
+        return False
+    if day == SATURDAY_ONE_TIME_WEEK_OFF:
+        return True
+    if day < SATURDAY_ALTERNATE_SHIFT_START:
+        return day.isocalendar()[1] % 2 == 1
+    weeks = (day - SATURDAY_WEEK_OFF_ANCHOR).days // 7
+    return weeks % 2 == 0
+
+
+def saturday_leaves_are_alternating():
+    """True when Saturday company leaves are configured as 1st/3rd/5th."""
+    weeks = list(
+        CompanyLeaves.objects.filter(based_on_week_day="5").values_list(
+            "based_on_week", flat=True
+        )
+    )
+    if not weeks or None in weeks:
+        return False
+    week_indices = {int(week) for week in weeks if week is not None}
+    odd_pattern = {0, 2, 4}
+    even_pattern = {1, 3}
+    return len(week_indices & odd_pattern) >= 2 and not (week_indices & even_pattern)
+
+
 def is_company_leave(input_date):
     """
     Check if the given date is a company leave.
@@ -880,6 +918,13 @@ def is_company_leave(input_date):
     Returns:
         CompanyLeaves or bool: The CompanyLeaves object if the date is a company leave, otherwise False.
     """
+    override = CompanyLeaveDateOverride.objects.filter(date=input_date).first()
+    if override:
+        return override.override_type == CompanyLeaveDateOverride.OVERRIDE_WEEK_OFF
+
+    if input_date.weekday() == 5 and saturday_leaves_are_alternating():
+        return is_alternate_saturday_week_off(input_date)
+
     # Calculate the week number within the month (0-4) and weekday (0 for Monday to 6 for Sunday)
     first_day_of_month = input_date.replace(day=1)
     adjusted_day = (
@@ -952,9 +997,12 @@ def get_company_leave_dates(year):
     """
     company_leaves = CompanyLeaves.objects.all()
     company_leave_dates = []
+    saturday_alternating = saturday_leaves_are_alternating()
     for company_leave in company_leaves:
         based_on_week = company_leave.based_on_week
         based_on_week_day = company_leave.based_on_week_day
+        if saturday_alternating and str(based_on_week_day) == "5":
+            continue
         for month in range(1, 13):
             if based_on_week is not None:
                 # Set Sunday as the first day of the week
@@ -986,6 +1034,12 @@ def get_company_leave_dates(year):
                         ).date()
                         if leave_date not in company_leave_dates:
                             company_leave_dates.append(leave_date)
+    if saturday_alternating:
+        day = date(year, 1, 1)
+        while day.year == year:
+            if is_alternate_saturday_week_off(day) and day not in company_leave_dates:
+                company_leave_dates.append(day)
+            day += timedelta(days=1)
     # Apply configurable one-off WO / force-working overrides
     for override in CompanyLeaveDateOverride.objects.filter(date__year=year):
         if override.override_type == CompanyLeaveDateOverride.OVERRIDE_WEEK_OFF:
