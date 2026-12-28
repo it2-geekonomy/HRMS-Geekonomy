@@ -303,6 +303,8 @@ def get_key_instances(model, data_dict):
 
     # Iterate through all models
     for other_model in all_models:
+        if other_model._meta.app_label == "password_manager":
+            continue
         # Iterate through fields of the model
         for field in other_model._meta.fields:
             # Check if the field is a ForeignKey and related to the function argument model

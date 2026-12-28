@@ -313,6 +313,8 @@ class HorillaDeleteConfirmationView(View):
         pk = self.request.GET["pk"]
 
         app, MODEL_NAME = self.request.GET["model"].split(".")
+        if app == "password_manager":
+            return render(self.request, "no_perm.html")
         if not self.request.user.has_perm(app + ".delete_" + MODEL_NAME.lower()):
             return render(self.request, "no_perm.html")
         model = apps.get_model(app, MODEL_NAME)
@@ -543,6 +545,8 @@ class HorillaDeleteConfirmationView(View):
         """
         pk = self.request.GET["pk"]
         app, MODEL_NAME = self.request.GET["model"].split(".")
+        if app == "password_manager":
+            return render(self.request, "no_perm.html")
         if not self.request.user.has_perm(app + ".delete_" + MODEL_NAME.lower()):
             return render(self.request, "no_perm.html")
         model = apps.get_model(app, MODEL_NAME)

@@ -349,7 +349,19 @@ function initializeSummernote(candId,searchWords,) {
     $('.oh-sidebar__menu-link').removeClass('oh-sidebar__menu-link--current oh-sidebar__menu-link--active');
     var menuStates = JSON.parse(localStorage.getItem('menuStates') || '{}');
     var matchedNavId = null;
+    var bestLength = -1;
+    var $best = null;
     $('.oh-sidebar__submenu-link[href]').each(function() {
+      var href = $(this).attr('href');
+      if (pathMatches(href)) {
+        var length = (href.split('?')[0] || '').replace(/\/$/, '').length;
+        if (length > bestLength) {
+          bestLength = length;
+          $best = $(this);
+        }
+      }
+    });
+    if ($best) $best.each(function() {
       var $a = $(this);
       if (pathMatches($a.attr('href'))) {
         $a.addClass('oh-sidebar__submenu-link--current');

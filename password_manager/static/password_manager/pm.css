@@ -1,0 +1,20 @@
+.pm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pm-table th { text-align: left; font-weight: 600; padding: 12px 16px; border-bottom: 1px solid #e5e5e5; white-space: nowrap; }
+.pm-table td { padding: 12px 16px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+.pm-table tbody tr:last-child td { border-bottom: none; }
+.pm-secret { font-family: Consolas, monospace; font-size: 14px; word-break: break-all; }
+.pm-notes { max-width: 260px; white-space: pre-line; font-size: 12px; color: #666; margin-top: 2px; }
+.pm-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border: none; border-radius: 4px;
+    background: #f3f3f3; color: #444; cursor: pointer; vertical-align: middle; font-size: 16px;
+}
+.pm-icon:hover { background: #e6e6e6; }
+.pm-icon--danger { color: #d33; }
+.pm-toast {
+    position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+    background: #222; color: #fff; padding: 10px 16px; border-radius: 6px;
+    display: none;
+}
+#pmSearch { width: 220px; outline: none; border: 1px solid #ddd; }
+#pmSearch:focus { border-color: #999; }

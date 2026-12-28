@@ -22,6 +22,7 @@ INSTALLED_APPS.append("spring_verification")
 INSTALLED_APPS.append("horilla_backup")
 INSTALLED_APPS.append("project")
 INSTALLED_APPS.append("report")
+INSTALLED_APPS.append("password_manager")
 if settings.env("AWS_ACCESS_KEY_ID", default=None) and "storages" not in INSTALLED_APPS:
     INSTALLED_APPS.append("storages")
 
@@ -29,6 +30,7 @@ if settings.env("AWS_ACCESS_KEY_ID", default=None) and "storages" not in INSTALL
 AUDITLOG_INCLUDE_ALL_MODELS = True
 
 AUDITLOG_EXCLUDE_TRACKING_MODELS = (
+    "password_manager",
     # "<app_name>",
     # "<app_name>.<model>"
 )
@@ -60,6 +62,7 @@ SIDEBARS = [
     # "helpdesk",  # Help Desk - removed from sidebar
     # "project",  # Project - commented out for now, not needed
     "report",
+    "password_manager",
 ]
 
 WHITE_LABELLING = False

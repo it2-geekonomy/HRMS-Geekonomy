@@ -59,6 +59,7 @@ urlpatterns = [
     path("i18n/", include("django.conf.urls.i18n")),
     path("health/", health_check),
     path("spring-verification/", include("spring_verification.urls")),
+    path("password-manager/", include("password_manager.urls")),
     path("", include("base.urls")),
     path("", include("horilla_automations.urls")),
     path("", include("horilla_views.urls")),

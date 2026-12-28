@@ -73,6 +73,8 @@ sidebar_urls = [
     "request-view",
     "holiday-view",
     "company-leave-view",
+    "password-manager",
+    "password-manager-logs",
     "dashboard-view",
     "objective-list-view",
     "feedback-view",

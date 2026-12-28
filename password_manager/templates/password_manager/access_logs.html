@@ -1,0 +1,66 @@
+{% extends 'index.html' %}
+{% load static i18n %}
+
+{% block styles %}
+<link rel="stylesheet" href="{% static 'password_manager/pm.css' %}">
+{% endblock styles %}
+
+{% block content %}
+<section class="oh-wrapper oh-main__topbar">
+    <div class="oh-main__titlebar oh-main__titlebar--left">
+        <h1 class="oh-main__titlebar-title fw-bold">{% trans "Password Access Log" %}</h1>
+    </div>
+    <div class="oh-main__titlebar oh-main__titlebar--right">
+        <a href="{% url 'password-manager' %}" class="oh-btn oh-btn--secondary oh-btn--small">{% trans "Back to Passwords" %}</a>
+    </div>
+</section>
+<div class="oh-wrapper">
+    {% if logs %}
+    <div class="oh-card" style="overflow-x:auto;">
+        <table class="pm-table">
+            <thead>
+                <tr>
+                    <th>{% trans "When" %}</th>
+                    <th>{% trans "User" %}</th>
+                    <th>{% trans "Action" %}</th>
+                    <th>{% trans "Platform" %}</th>
+                    <th>{% trans "Username" %}</th>
+                    <th>{% trans "Department" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td style="white-space:nowrap;">{{ log.created_at|date:"d M Y, h:i A" }}</td>
+                    <td>{{ log.user.employee_get|default:log.user|default:"—" }}</td>
+                    <td>{{ log.get_action_display }}</td>
+                    <td>{{ log.platform }}</td>
+                    <td>{{ log.username }}</td>
+                    <td>{{ log.department|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="oh-pagination">
+        <span class="oh-pagination__page">
+            {% trans "Page" %} {{ logs.number }} {% trans "of" %} {{ logs.paginator.num_pages }} ({{ logs.paginator.count }} {% trans "records" %}).
+        </span>
+        <nav class="oh-pagination__nav">
+            <ul class="oh-pagination__items">
+                {% if logs.has_previous %}
+                    <li class="oh-pagination__item oh-pagination__item--wide"><a class="oh-pagination__link" href="?page={{ logs.previous_page_number }}">{% trans "Previous" %}</a></li>
+                {% endif %}
+                {% if logs.has_next %}
+                    <li class="oh-pagination__item oh-pagination__item--wide"><a class="oh-pagination__link" href="?page={{ logs.next_page_number }}">{% trans "Next" %}</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% else %}
+    <div class="oh-404" style="padding: 3rem 0;">
+        <h3 style="font-size:18px" class="oh-404__subtitle">{% trans "No activity yet." %}</h3>
+    </div>
+    {% endif %}
+</div>
+{% endblock content %}
