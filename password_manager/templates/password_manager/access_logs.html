@@ -36,7 +36,7 @@
                     <td>{{ log.get_action_display }}</td>
                     <td>{{ log.platform }}</td>
                     <td>{{ log.username }}</td>
-                    <td>{{ log.department|default:"—" }}</td>
+                    <td>{{ log.department_names|default:"—" }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

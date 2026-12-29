@@ -16,7 +16,9 @@ class CredentialForm(forms.Form):
         label=_("Password"),
         widget=forms.PasswordInput(render_value=False),
     )
-    department = forms.ModelChoiceField(queryset=None, label=_("Department"))
+    departments = forms.ModelMultipleChoiceField(
+        queryset=None, label=_("Departments")
+    )
     allowed_employees = forms.ModelMultipleChoiceField(
         queryset=Employee.objects.none(), required=False, label=_("Allowed employees")
     )
@@ -37,7 +39,7 @@ class CredentialForm(forms.Form):
             kwargs["initial"] = {
                 "platform": instance.platform,
                 "username": instance.username,
-                "department": instance.department_id,
+                "departments": list(instance.departments.values_list("pk", flat=True)),
                 "allowed_employees": list(
                     instance.allowed_employees.values_list("pk", flat=True)
                 ),
@@ -45,9 +47,9 @@ class CredentialForm(forms.Form):
             }
         super().__init__(*args, **kwargs)
 
-        self.fields["department"].queryset = departments
+        self.fields["departments"].queryset = departments
         if instance is None and departments.count() == 1:
-            self.fields["department"].initial = departments.first().pk
+            self.fields["departments"].initial = [departments.first().pk]
         eligible = Q(
             is_active=True,
             employee_work_info__department_id__in=departments.values("pk"),
@@ -79,19 +81,20 @@ class CredentialForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        department = cleaned.get("department")
+        departments = cleaned.get("departments")
         employees = cleaned.get("allowed_employees")
-        if department and employees:
+        if departments and employees:
+            allowed_ids = {dept.pk for dept in departments}
             outside = [
                 str(emp)
                 for emp in employees
-                if getattr(emp.get_department(), "pk", None) != department.pk
+                if getattr(emp.get_department(), "pk", None) not in allowed_ids
             ]
             if outside:
                 self.add_error(
                     "allowed_employees",
-                    _("These employees are not in %(dept)s: %(names)s")
-                    % {"dept": department, "names": ", ".join(outside)},
+                    _("These employees are not in the selected departments: %(names)s")
+                    % {"names": ", ".join(outside)},
                 )
         return cleaned
 
@@ -100,7 +103,6 @@ class CredentialForm(forms.Form):
         credential = self.instance or DepartmentCredential(created_by=user)
         credential.platform = data["platform"]
         credential.username = data["username"]
-        credential.department = data["department"]
         if data["password"]:
             credential.set_password(data["password"])
         credential.set_notes(data["notes"])
@@ -108,5 +110,6 @@ class CredentialForm(forms.Form):
         credential.restricted = bool(employees)
         credential.updated_by = user
         credential.save()
+        credential.departments.set(data["departments"])
         credential.allowed_employees.set(employees)
         return credential

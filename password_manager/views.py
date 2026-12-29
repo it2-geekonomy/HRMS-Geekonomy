@@ -44,7 +44,7 @@ def credential_list(request):
             | Q(username__icontains=search)
         )
     if access.all_view and department.isdigit():
-        credentials = credentials.filter(department_id=int(department))
+        credentials = credentials.filter(departments=int(department)).distinct()
 
     page = paginator_qry(credentials, request.GET.get("page"))
     for credential in page:
@@ -70,8 +70,11 @@ def credential_list(request):
 
 def _form_view(request, access, action, credential=None):
     departments = access.departments_for(action)
-    if credential is not None and not departments.filter(pk=credential.department_id).exists():
-        departments = access.visible_departments().filter(pk=credential.department_id)
+    if credential is not None:
+        current_ids = set(credential.departments.values_list("pk", flat=True))
+        managed_ids = set(departments.values_list("pk", flat=True))
+        if not current_ids.issubset(managed_ids):
+            departments = access.visible_departments().filter(pk__in=current_ids)
     form = CredentialForm(
         request.POST or None, departments=departments, instance=credential
     )
@@ -163,9 +166,13 @@ def access_logs(request):
     access = Access(request.user)
     if not access.can_view_logs:
         return _forbidden()
-    logs = CredentialAccessLog.objects.select_related(
-        "department", "user__employee_get"
-    ).filter(department__in=access.visible_departments().values("pk"))
+    visible = access.visible_departments().values("pk")
+    logs = (
+        CredentialAccessLog.objects.select_related("department", "user__employee_get")
+        .prefetch_related("departments")
+        .filter(Q(department__in=visible) | Q(departments__in=visible))
+        .distinct()
+    )
     return render(
         request,
         "password_manager/access_logs.html",

@@ -67,24 +67,31 @@ class Access:
         return Department.objects.none()
 
     def queryset(self):
-        qs = DepartmentCredential.objects.select_related("department").prefetch_related(
-            "allowed_employees"
+        qs = DepartmentCredential.objects.prefetch_related(
+            "departments", "allowed_employees"
         )
         if self.all_view:
-            return qs.filter(department__in=self.visible_departments().values("pk"))
+            return qs.filter(
+                departments__in=self.visible_departments().values("pk")
+            ).distinct()
         if self.department is None:
             return qs.none()
-        qs = qs.filter(department_id=self.department.pk)
+        qs = qs.filter(departments=self.department)
         if self.own_manager:
-            return qs
+            return qs.distinct()
         return qs.filter(
             Q(restricted=False) | Q(allowed_employees=self.employee)
         ).distinct()
 
     def can(self, action, credential):
+        department_ids = set(credential.departments.values_list("pk", flat=True))
+        if not department_ids:
+            return False
         if action in self.all_actions:
-            return self.visible_departments().filter(pk=credential.department_id).exists()
+            visible_ids = set(self.visible_departments().values_list("pk", flat=True))
+            return bool(department_ids & visible_ids)
         return (
             action in self.own_actions
-            and credential.department_id == self.department.pk
+            and self.department is not None
+            and department_ids == {self.department.pk}
         )
