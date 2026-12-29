@@ -226,10 +226,20 @@ def calculate_gross_pay(*_args, **kwargs):
     updated_gross_pay_data = update_compensation_deduction(
         employee, gross_pay, "gross_pay", start_date, end_date
     )
+    gross_pay = updated_gross_pay_data["compensation_amount"]
+    gross_deductions = []
+    # Professional Tax is applied later from Salary Data. A PT line set to
+    # update gross pay would cut earnings and then be deducted again.
+    for item in updated_gross_pay_data["deductions"]:
+        title = (item.get("title") or "").strip().lower()
+        if title in ("professional tax", "pt", "professional tax (pt)") or "professional tax" in title:
+            gross_pay += float(item.get("amount") or 0)
+        else:
+            gross_deductions.append(item)
     return {
-        "gross_pay": updated_gross_pay_data["compensation_amount"],
+        "gross_pay": gross_pay,
         "basic_pay": basic_pay,
-        "deductions": updated_gross_pay_data["deductions"],
+        "deductions": gross_deductions,
     }
 
 

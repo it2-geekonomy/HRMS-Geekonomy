@@ -72,6 +72,7 @@ from payroll.methods.methods import (
     save_payslip,
 )
 from payroll.methods.salary_data import (
+    apply_professional_tax_amount,
     compute_salary_data_for_employee,
     get_lop_amount,
     get_paid_leave_days_for_employee,
@@ -191,6 +192,58 @@ def _apply_salary_data_arrears_to_payslip(data, payslip):
     return data
 
 
+def _is_professional_tax_title(title):
+    title = (title or "").strip().lower()
+    return title in ("professional tax", "pt", "professional tax (pt)") or "professional tax" in title
+
+
+def _restore_professional_tax_cut_from_gross(data):
+    """
+    Put Professional Tax back into gross when an older payslip cut it from gross.
+    PT is a salary deduction, so it must not also reduce earnings.
+    """
+    restored = 0.0
+    kept = []
+    for item in data.get("gross_pay_deductions") or []:
+        if isinstance(item, dict) and _is_professional_tax_title(item.get("title")):
+            restored += float(item.get("amount") or 0)
+        else:
+            kept.append(item)
+    if not restored:
+        return data
+    data["gross_pay_deductions"] = kept
+    data["gross_pay"] = round(float(data.get("gross_pay") or 0) + restored, 2)
+    if data.get("taxable_gross_pay") is not None:
+        data["taxable_gross_pay"] = round(
+            float(data.get("taxable_gross_pay") or 0) + restored, 2
+        )
+    return data
+
+
+def _apply_saved_salary_data_pt(data, salary_data):
+    """Keep the PT saved on Salary Data, including a manual amount."""
+    pt_amount = float(salary_data.get("pt_deduction") or 0)
+    pt_lists = [
+        data.get("pretax_deductions"),
+        data.get("post_tax_deductions"),
+        data.get("tax_deductions"),
+        data.get("basic_pay_deductions"),
+        data.get("gross_pay_deductions"),
+    ]
+    apply_professional_tax_amount(
+        pt_lists,
+        salary_data.get("monthly_salary") or data.get("monthly_salary"),
+        pt_amount=pt_amount,
+    )
+    for ded_list in pt_lists:
+        for item in ded_list or []:
+            if isinstance(item, dict) and _is_professional_tax_title(item.get("title")):
+                item["amount"] = pt_amount
+                item["manual"] = True
+    data["professional_tax"] = pt_amount
+    return pt_amount
+
+
 def _sync_payslip_lop_from_salary_data(data, payslip):
     """
     Refresh LOP amount and day counts from Salary Data / WorkRecords.
@@ -208,14 +261,19 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
     if working_days is not None:
         data["total_working_days"] = int(working_days)
 
-    if not working_days or float(working_days) <= 0:
-        _apply_pt_threshold_to_payslip_data(data)
-        _apply_salary_data_arrears_to_payslip(data, payslip)
-        return data
-
     month = payslip.start_date.month
     year = payslip.start_date.year
     salary_data = compute_salary_data_for_employee(payslip.employee_id, month, year)
+    _restore_professional_tax_cut_from_gross(data)
+
+    if not working_days or float(working_days) <= 0:
+        if salary_data.get("from_saved_row"):
+            _apply_saved_salary_data_pt(data, salary_data)
+        else:
+            _apply_pt_threshold_to_payslip_data(data)
+        _apply_salary_data_arrears_to_payslip(data, payslip)
+        return data
+
     monthly_salary = salary_data.get("monthly_salary") or data.get("monthly_salary")
     lop_amount = get_lop_amount(
         monthly_salary,
@@ -225,6 +283,8 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
     data["loss_of_pay"] = lop_amount
     data["basic_pay"] = salary_data.get("basic_salary") or data.get("basic_pay")
 
+    if salary_data.get("from_saved_row"):
+        _apply_saved_salary_data_pt(data, salary_data)
     data["total_deductions"] = round(
         _sum_payslip_deduction_lines(data) + lop_amount, 2
     )
@@ -232,7 +292,8 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
     gross = float(data.get("gross_pay") or payslip.gross_pay or 0)
     data["net_pay"] = round(gross - data["total_deductions"], 2)
 
-    _apply_pt_threshold_to_payslip_data(data)
+    if not salary_data.get("from_saved_row"):
+        _apply_pt_threshold_to_payslip_data(data)
     _apply_salary_data_arrears_to_payslip(data, payslip)
     return data
 
@@ -244,6 +305,7 @@ def _apply_pt_threshold_to_payslip_data(data):
     """
     If gross_pay (monthly salary) <= 24999, zero out Professional Tax deduction;
     PT applied only when gross > 24999 (25000+). Modifies data in place.
+    Manual Salary Data PT is left unchanged.
     """
     gross = float(data.get("gross_pay") or 0)
     if gross > PT_MONTHLY_THRESHOLD:
@@ -260,6 +322,8 @@ def _apply_pt_threshold_to_payslip_data(data):
     for key in deduction_list_keys:
         for item in data.get(key) or []:
             if not isinstance(item, dict):
+                continue
+            if item.get("manual"):
                 continue
             title = (item.get("title") or "").strip().lower()
             if title in pt_titles or "professional tax" in title:
