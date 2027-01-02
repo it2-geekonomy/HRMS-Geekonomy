@@ -5,11 +5,34 @@ from django.utils.translation import gettext_lazy as _
 from password_manager.crypto import decrypt, encrypt
 
 
+class CredentialType(models.Model):
+    """A password type, such as Internal or Client. New names can be added."""
+
+    name = models.CharField(max_length=80, unique=True, verbose_name=_("Type"))
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = _("Password type")
+        verbose_name_plural = _("Password types")
+
+    def __str__(self):
+        return self.name
+
+
 class DepartmentCredential(models.Model):
     """A platform login shared with one or more departments."""
 
     platform = models.CharField(max_length=120, verbose_name=_("Platform"))
     username = models.CharField(max_length=255, verbose_name=_("Username"))
+    email = models.EmailField(blank=True, max_length=254, verbose_name=_("Email"))
+    credential_type = models.ForeignKey(
+        CredentialType,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="credentials",
+        verbose_name=_("Type"),
+    )
     encrypted_password = models.TextField(editable=False)
     encrypted_notes = models.TextField(blank=True, editable=False)
     departments = models.ManyToManyField(

@@ -1,9 +1,27 @@
+.pm-card { overflow-x: auto; }
 .pm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .pm-table th { text-align: left; font-weight: 600; padding: 12px 16px; border-bottom: 1px solid #e5e5e5; white-space: nowrap; }
 .pm-table td { padding: 12px 16px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
 .pm-table tbody tr:last-child td { border-bottom: none; }
+.pm-row { cursor: pointer; }
+.pm-row:hover { background: #fafafa; }
+.pm-platform, .pm-username { max-width: 220px; word-break: break-word; }
+.pm-actions { white-space: nowrap; }
 .pm-secret { font-family: Consolas, monospace; font-size: 14px; word-break: break-all; }
-.pm-notes { max-width: 260px; white-space: pre-line; font-size: 12px; color: #666; margin-top: 2px; }
+.pm-detail { margin: 0; }
+.pm-detail__row { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+.pm-detail__row:last-child { border-bottom: none; }
+.pm-detail dt { margin: 0; color: #666; font-weight: 600; }
+.pm-detail dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; word-break: break-word; }
+.pm-detail__muted { width: 100%; color: #666; font-size: 13px; }
+.pm-detail__notes { white-space: pre-wrap; display: block; }
+@media (max-width: 768px) {
+    .pm-table th, .pm-table td { padding: 10px 8px; }
+    .pm-platform, .pm-username { max-width: 140px; }
+    .pm-actions .pm-icon { width: 28px; height: 28px; }
+    .pm-detail__row { grid-template-columns: 1fr; gap: 4px; }
+    #pmSearch { width: 100%; }
+}
 .pm-icon {
     display: inline-flex; align-items: center; justify-content: center;
     width: 32px; height: 32px; border: none; border-radius: 4px;
@@ -18,3 +36,16 @@
 }
 #pmSearch { width: 220px; outline: none; border: 1px solid #ddd; }
 #pmSearch:focus { border-color: #999; }
+.pm-import-errors {
+    background: #fdecec;
+    color: #8a1f1f;
+    border: 1px solid #f0b4b4;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    max-height: 220px;
+    overflow: auto;
+    font-size: 13px;
+}
+.pm-import-errors ul { margin: 8px 0 0; padding-left: 18px; }
+.pm-import-errors li { margin-bottom: 4px; }

@@ -44,15 +44,37 @@
     </div>
     <div class="oh-pagination">
         <span class="oh-pagination__page">
-            {% trans "Page" %} {{ logs.number }} {% trans "of" %} {{ logs.paginator.num_pages }} ({{ logs.paginator.count }} {% trans "records" %}).
+            {% trans "Page" %} {{ logs.number }} {% trans "of" %} {{ logs.paginator.num_pages }}{% if logs.paginator.count %} ({{ logs.paginator.count }} {% trans "records" %}){% endif %}.
         </span>
         <nav class="oh-pagination__nav">
+            <div class="oh-pagination__input-container me-3">
+                <span class="oh-pagination__label me-1">{% trans "Page" %}</span>
+                <input
+                    type="number"
+                    name="page"
+                    class="oh-pagination__input"
+                    value="{{ logs.number }}"
+                    min="1"
+                    onchange="window.location='?page=' + this.value"
+                />
+                <span class="oh-pagination__label">{% trans "of" %} {{ logs.paginator.num_pages }}</span>
+            </div>
             <ul class="oh-pagination__items">
                 {% if logs.has_previous %}
-                    <li class="oh-pagination__item oh-pagination__item--wide"><a class="oh-pagination__link" href="?page={{ logs.previous_page_number }}">{% trans "Previous" %}</a></li>
+                    <li class="oh-pagination__item oh-pagination__item--wide">
+                        <a class="oh-pagination__link" href="?page=1">{% trans "First" %}</a>
+                    </li>
+                    <li class="oh-pagination__item oh-pagination__item--wide">
+                        <a class="oh-pagination__link" href="?page={{ logs.previous_page_number }}">{% trans "Previous" %}</a>
+                    </li>
                 {% endif %}
                 {% if logs.has_next %}
-                    <li class="oh-pagination__item oh-pagination__item--wide"><a class="oh-pagination__link" href="?page={{ logs.next_page_number }}">{% trans "Next" %}</a></li>
+                    <li class="oh-pagination__item oh-pagination__item--wide">
+                        <a class="oh-pagination__link" href="?page={{ logs.next_page_number }}">{% trans "Next" %}</a>
+                    </li>
+                    <li class="oh-pagination__item oh-pagination__item--wide">
+                        <a class="oh-pagination__link" href="?page={{ logs.paginator.num_pages }}">{% trans "Last" %}</a>
+                    </li>
                 {% endif %}
             </ul>
         </nav>

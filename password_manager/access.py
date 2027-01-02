@@ -67,7 +67,7 @@ class Access:
         return Department.objects.none()
 
     def queryset(self):
-        qs = DepartmentCredential.objects.prefetch_related(
+        qs = DepartmentCredential.objects.select_related("credential_type").prefetch_related(
             "departments", "allowed_employees"
         )
         if self.all_view:

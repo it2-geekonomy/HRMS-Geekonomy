@@ -13,7 +13,8 @@ from horilla.decorators import hx_request_required, login_required
 from password_manager.access import Access
 from password_manager.crypto import DecryptionError
 from password_manager.forms import CredentialForm
-from password_manager.models import CredentialAccessLog
+from password_manager.import_excel import read_rows, save_rows, template_response_bytes
+from password_manager.models import CredentialAccessLog, CredentialType
 
 RELOAD = "<script>window.location.reload();</script>"
 
@@ -38,22 +39,23 @@ def credential_list(request):
     credentials = access.queryset()
     search = request.GET.get("search", "").strip()
     department = request.GET.get("department", "")
+    credential_type = request.GET.get("type", "")
     if search:
         credentials = credentials.filter(
             Q(platform__icontains=search)
             | Q(username__icontains=search)
+            | Q(email__icontains=search)
+            | Q(credential_type__name__icontains=search)
         )
     if access.all_view and department.isdigit():
         credentials = credentials.filter(departments=int(department)).distinct()
+    if credential_type.isdigit():
+        credentials = credentials.filter(credential_type_id=int(credential_type))
 
     page = paginator_qry(credentials, request.GET.get("page"))
     for credential in page:
         credential.can_edit = access.can("change", credential)
         credential.can_delete = access.can("delete", credential)
-        try:
-            credential.notes_text = credential.get_notes()
-        except DecryptionError:
-            credential.notes_text = ""
 
     context = {
         "credentials": page,
@@ -61,6 +63,8 @@ def credential_list(request):
         "departments": access.visible_departments(),
         "search": search,
         "selected_department": department,
+        "selected_type": credential_type,
+        "credential_types": CredentialType.objects.all(),
         "pd": _filter_params(request),
     }
     if request.headers.get("HX-Request"):
@@ -122,6 +126,75 @@ def credential_update(request, pk):
     return _form_view(request, access, "change", credential)
 
 
+def _import_modal(request, errors=None):
+    return render(
+        request,
+        "password_manager/credential_import.html",
+        {"errors": errors or []},
+    )
+
+
+@login_required
+@never_cache
+def credential_import_template(request):
+    access = Access(request.user)
+    if not access.can_add:
+        return _forbidden()
+    response = HttpResponse(
+        template_response_bytes(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = 'attachment; filename="password_import_template.xlsx"'
+    return response
+
+
+@login_required
+@never_cache
+def credential_import(request):
+    access = Access(request.user)
+    if not access.can_add:
+        return _forbidden()
+    if request.method != "POST":
+        return _import_modal(request)
+
+    upload = request.FILES.get("password_import")
+    if upload is None:
+        return _import_modal(
+            request, [{"row": None, "message": _("Choose an Excel file to import.")}]
+        )
+    if not upload.name.lower().endswith(".xlsx"):
+        return _import_modal(
+            request, [{"row": None, "message": _("Upload an Excel file (.xlsx).")}]
+        )
+    if upload.size > 2 * 1024 * 1024:
+        return _import_modal(
+            request,
+            [{"row": None, "message": _("The Excel file must be 2 MB or smaller.")}],
+        )
+
+    try:
+        rows, errors = read_rows(upload, access)
+    except Exception:
+        return _import_modal(
+            request,
+            [{"row": None, "message": _("The Excel file could not be read.")}],
+        )
+    if errors:
+        return _import_modal(request, errors)
+    try:
+        created = save_rows(rows, request.user)
+    except Exception:
+        return _import_modal(
+            request,
+            [{"row": None, "message": _("The passwords could not be imported.")}],
+        )
+    messages.success(
+        request,
+        _("Imported %(count)s passwords.") % {"count": len(created)},
+    )
+    return HttpResponse(RELOAD)
+
+
 @login_required
 @require_POST
 def credential_delete(request, pk):
@@ -136,6 +209,29 @@ def credential_delete(request, pk):
         credential.delete()
     messages.success(request, _("Password deleted."))
     return HttpResponse(status=204, headers={"HX-Refresh": "true"})
+
+
+@login_required
+@hx_request_required
+@never_cache
+def credential_detail(request, pk):
+    access = Access(request.user)
+    credential = access.queryset().filter(pk=pk).first()
+    if credential is None:
+        return HttpResponseNotFound()
+    try:
+        notes = credential.get_notes()
+    except DecryptionError:
+        notes = ""
+    return render(
+        request,
+        "password_manager/credential_detail.html",
+        {
+            "credential": credential,
+            "notes": notes,
+            "can_edit": access.can("change", credential),
+        },
+    )
 
 
 @login_required

@@ -4,12 +4,19 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
 from password_manager.crypto import DecryptionError
-from password_manager.models import DepartmentCredential
+from password_manager.models import CredentialType, DepartmentCredential
 
 
 class CredentialForm(forms.Form):
+    credential_type = forms.ModelChoiceField(
+        queryset=CredentialType.objects.all(),
+        required=False,
+        empty_label="",
+        label=_("Type"),
+    )
     platform = forms.CharField(max_length=120, label=_("Platform"))
     username = forms.CharField(max_length=255, label=_("Username"))
+    email = forms.EmailField(max_length=254, required=False, label=_("Email"))
     password = forms.CharField(
         max_length=500,
         strip=False,
@@ -39,6 +46,8 @@ class CredentialForm(forms.Form):
             kwargs["initial"] = {
                 "platform": instance.platform,
                 "username": instance.username,
+                "email": instance.email,
+                "credential_type": instance.credential_type_id,
                 "departments": list(instance.departments.values_list("pk", flat=True)),
                 "allowed_employees": list(
                     instance.allowed_employees.values_list("pk", flat=True)
@@ -66,12 +75,16 @@ class CredentialForm(forms.Form):
             self.fields["password"].required = False
 
         for name, field in self.fields.items():
-            if isinstance(field.widget, forms.Select):
+            if isinstance(field.widget, (forms.Select, forms.SelectMultiple)):
                 field.widget.attrs["class"] = "oh-select oh-select-2 w-100"
             else:
                 field.widget.attrs["class"] = "oh-input w-100"
         self.fields["password"].widget.attrs["autocomplete"] = "new-password"
         self.fields["username"].widget.attrs["autocomplete"] = "off"
+        self.fields["email"].widget.attrs["autocomplete"] = "off"
+
+    def clean_email(self):
+        return (self.cleaned_data.get("email") or "").strip()
 
     def employee_departments(self):
         return {
@@ -103,6 +116,8 @@ class CredentialForm(forms.Form):
         credential = self.instance or DepartmentCredential(created_by=user)
         credential.platform = data["platform"]
         credential.username = data["username"]
+        credential.email = data["email"]
+        credential.credential_type = data["credential_type"]
         if data["password"]:
             credential.set_password(data["password"])
         credential.set_notes(data["notes"])
