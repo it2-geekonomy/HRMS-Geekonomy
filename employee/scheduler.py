@@ -140,6 +140,13 @@ def _run_probation_reminder():
     send_probation_reminder_emails()
 
 
+def _run_birthday_reminder():
+    """Email HR the employees whose birthday is today."""
+    from employee.birthday_reminder import send_birthday_reminder_email
+
+    send_birthday_reminder_email()
+
+
 if not any(
     cmd in sys.argv
     for cmd in ["makemigrations", "migrate", "compilemessages", "flush", "shell"]
@@ -163,6 +170,18 @@ if not any(
         id="probation_reminder",
         replace_existing=True,
         misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        _run_birthday_reminder,
+        "cron",
+        hour=9,
+        minute=0,
+        timezone=settings.TIME_ZONE,
+        id="birthday_reminder",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600 * 4,
     )
       # Prefer Teams presence when Azure app credentials are configured
     if teams_configured():

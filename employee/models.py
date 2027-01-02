@@ -1297,6 +1297,22 @@ class ProfileEditFeature(HorillaModel):
     objects = models.Manager()
 
 
+class BirthdayReminderLog(models.Model):
+    """One HR birthday email per day, so a restart does not send it again."""
+
+    sent_on = models.DateField(unique=True)
+    employee_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-sent_on"]
+        verbose_name = _("Birthday reminder log")
+        verbose_name_plural = _("Birthday reminder logs")
+
+    def __str__(self):
+        return str(self.sent_on)
+
+
 from accessibility.accessibility import ACCESSBILITY_FEATURE
 
 ACCESSBILITY_FEATURE.append(("gender_chart", "Can view Gender Chart"))
