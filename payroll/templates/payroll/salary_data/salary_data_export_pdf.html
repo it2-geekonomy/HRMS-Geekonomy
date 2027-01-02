@@ -31,6 +31,7 @@
                 <th class="text-right">{% trans "Monthly Salary" %}</th>
                 <th class="text-right">{% trans "Calculated (before PT)" %}</th>
                 <th class="text-right">{% trans "PT" %}</th>
+                <th class="text-right">{% trans "Deduction" %}</th>
                 <th class="text-right">{% trans "Final Salary" %}</th>
             </tr>
         </thead>
@@ -47,6 +48,7 @@
                 <td class="text-right">₹ {{ row.monthly_salary|floatformat:0 }}</td>
                 <td class="text-right">₹ {{ row.calculated_salary|floatformat:0 }}</td>
                 <td class="text-right">- ₹ {{ row.pt_deduction|floatformat:0 }}</td>
+                <td class="text-right">- ₹ {{ row.other_deduction_total|floatformat:0 }}</td>
                 <td class="text-right">₹ {{ row.total_pay|floatformat:0 }}{% if row.arrears_amount %} (incl. arrears ₹ {{ row.arrears_amount|floatformat:0 }}){% endif %}</td>
             </tr>
             {% endfor %}

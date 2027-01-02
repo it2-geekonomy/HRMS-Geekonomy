@@ -74,6 +74,12 @@
                                 <span class="text-muted d-block small">{% trans "PT (Professional Tax)" %}</span>
                                 <span class="text-danger">- ₹ {{ salary_data.pt_deduction|floatformat:0 }}</span>
                             </div>
+                            {% for item in salary_data.other_deduction_items %}
+                            <div class="col-12 col-sm-6 col-md-4 mb-3">
+                                <span class="text-muted d-block small">{{ item.title }}</span>
+                                <span class="text-danger">- ₹ {{ item.amount|floatformat:0 }}</span>
+                            </div>
+                            {% endfor %}
                             <div class="col-12 col-sm-6 col-md-4 mb-3">
                                 <span class="text-muted d-block small">{% trans "Final Salary" %}</span>
                                 <span class="fw-bold">₹ {{ salary_data.final_salary|floatformat:0 }}</span>

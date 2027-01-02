@@ -10,7 +10,7 @@ Formula: calculated_salary = (days_worked / working_days) * monthly_salary
   - WO (Week Off) and PH (Public Holiday) days are excluded: even if employee has P/HP/L/HP/P on those days, they do not count in days_worked.
 - working_days: month days excluding PH (Public Holiday) and WO (Week Off)
 - monthly_salary: basic_salary * 2 from active contract
-- final_salary: calculated_salary - PT (Professional Tax, default ₹200)
+- final_salary: calculated_salary - PT (Professional Tax, default ₹200) - other deductions
 - PT applied only when monthly_salary > PT_MONTHLY_THRESHOLD (₹24,999); 24999 = no PT, 25000+ = PT.
 - Payslip generation prefers an existing MonthlySalaryData row (HR edits) when present.
 """
@@ -316,6 +316,101 @@ def get_lop_amount(monthly_salary, working_days, days_worked) -> float:
     return round(max(0.0, float(monthly_salary) - calculated), 2)
 
 
+def normalize_other_deductions(raw):
+    """Return cleaned salary-data deductions: [{"title": str, "amount": float}, ...]."""
+    items = []
+    if not raw:
+        return items
+    if isinstance(raw, str):
+        import json
+
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            return items
+    if not isinstance(raw, list):
+        return items
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        title = (item.get("title") or "").strip()[:80]
+        try:
+            amount = round(float(item.get("amount") or 0), 2)
+        except (TypeError, ValueError):
+            amount = 0.0
+        if title and amount > 0:
+            items.append({"title": title, "amount": amount})
+    return items
+
+
+def other_deduction_total(raw) -> float:
+    return round(sum(item["amount"] for item in normalize_other_deductions(raw)), 2)
+
+
+def final_salary_after_deductions(calculated_salary, pt_deduction, other_deductions) -> float:
+    return round(
+        max(
+            0.0,
+            float(calculated_salary or 0)
+            - float(pt_deduction or 0)
+            - other_deduction_total(other_deductions),
+        ),
+        2,
+    )
+
+
+def get_saved_other_deductions(employee, month, year):
+    saved = (
+        MonthlySalaryData.objects.entire()
+        .filter(employee_id=employee, year=year, month=month)
+        .only("other_deductions")
+        .first()
+    )
+    if not saved:
+        return []
+    return normalize_other_deductions(saved.other_deductions)
+
+
+def apply_salary_data_deductions_to_payslip(data, employee, month, year):
+    """
+    Show Salary Data deductions on the payslip and reduce net pay.
+    Gross pay is left unchanged, same as PT and LOP.
+    """
+    if data.get("_salary_data_deductions_applied"):
+        return data
+    data["_salary_data_deductions_applied"] = True
+
+    deductions = get_saved_other_deductions(employee, month, year)
+    post_tax = data.get("post_tax_deductions")
+    if not isinstance(post_tax, list):
+        post_tax = []
+        data["post_tax_deductions"] = post_tax
+
+    data["post_tax_deductions"] = [
+        item
+        for item in post_tax
+        if not (isinstance(item, dict) and item.get("salary_data_deduction"))
+    ]
+    for item in deductions:
+        data["post_tax_deductions"].append(
+            {
+                "title": item["title"],
+                "amount": item["amount"],
+                "salary_data_deduction": True,
+            }
+        )
+
+    total = float(data.get("federal_tax") or 0) + float(data.get("loss_of_pay") or 0)
+    for key in ("pretax_deductions", "post_tax_deductions", "tax_deductions"):
+        for item in data.get(key) or []:
+            if isinstance(item, dict):
+                total += float(item.get("amount") or 0)
+    data["total_deductions"] = round(total, 2)
+    data["net_pay"] = round(float(data.get("gross_pay") or 0) - data["total_deductions"], 2)
+    data["other_deductions"] = deductions
+    return data
+
+
 def apply_professional_tax_amount(deduction_lists, monthly_salary, pt_amount=None) -> float:
     """
     Set Professional Tax line items to the given amount, or ₹200/₹0 from threshold.
@@ -367,6 +462,7 @@ def compute_salary_data_for_employee(
             calculated_salary = float(saved.calculated_salary or 0)
             pt_deduction = float(saved.pt_deduction or 0)
             final_salary = float(saved.final_salary or 0)
+            other_deductions = normalize_other_deductions(saved.other_deductions)
             return {
                 "employee": employee,
                 "year": year,
@@ -378,6 +474,7 @@ def compute_salary_data_for_employee(
                 "calculated_salary": calculated_salary,
                 "pt_deduction": pt_deduction,
                 "final_salary": final_salary,
+                "other_deductions": other_deductions,
                 "from_saved_row": True,
             }
 
@@ -410,6 +507,7 @@ def compute_salary_data_for_employee(
         "calculated_salary": calculated_salary,
         "pt_deduction": pt_deduction,
         "final_salary": final_salary,
+        "other_deductions": [],
         "from_saved_row": False,
     }
 

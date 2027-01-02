@@ -72,6 +72,9 @@ from payroll.methods.methods import (
     save_payslip,
 )
 from payroll.methods.salary_data import (
+    apply_salary_data_deductions_to_payslip,
+    final_salary_after_deductions,
+    normalize_other_deductions,
     apply_professional_tax_amount,
     compute_salary_data_for_employee,
     get_lop_amount,
@@ -252,6 +255,13 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
     paid_days, lop_days, working_days = _get_paid_days_lop_days_from_salary_data(payslip)
     if paid_days is None:
         data["lop_days"] = data.get("unpaid_days", 0)
+        if payslip and getattr(payslip, "start_date", None):
+            apply_salary_data_deductions_to_payslip(
+                data,
+                payslip.employee_id,
+                payslip.start_date.month,
+                payslip.start_date.year,
+            )
         _apply_salary_data_arrears_to_payslip(data, payslip)
         return data
 
@@ -271,6 +281,9 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
             _apply_saved_salary_data_pt(data, salary_data)
         else:
             _apply_pt_threshold_to_payslip_data(data)
+        apply_salary_data_deductions_to_payslip(
+            data, payslip.employee_id, month, year
+        )
         _apply_salary_data_arrears_to_payslip(data, payslip)
         return data
 
@@ -294,6 +307,9 @@ def _sync_payslip_lop_from_salary_data(data, payslip):
 
     if not salary_data.get("from_saved_row"):
         _apply_pt_threshold_to_payslip_data(data)
+    apply_salary_data_deductions_to_payslip(
+        data, payslip.employee_id, month, year
+    )
     _apply_salary_data_arrears_to_payslip(data, payslip)
     return data
 
@@ -1290,6 +1306,7 @@ def export_salary_data_excel(request):
             _("Monthly Salary"): round(row.monthly_salary or 0, 0),
             _("Calculated (before PT)"): round(row.calculated_salary or 0, 0),
             _("PT"): round(row.pt_deduction or 0, 0),
+            _("Deduction"): round(row.other_deduction_total() or 0, 0),
             _("Final Salary"): round(row.total_pay() or 0, 0),
             _("Arrears"): round(row.arrears_amount or 0, 0),
         })
@@ -1376,6 +1393,9 @@ def generate_salary_data(request):
         if obj:
             for key, value in defaults.items():
                 setattr(obj, key, value)
+            obj.final_salary = final_salary_after_deductions(
+                obj.calculated_salary, obj.pt_deduction, obj.other_deductions
+            )
             obj.save()
             updated += 1
         else:
@@ -1493,8 +1513,14 @@ def edit_salary_data(request, salary_data_id):
                 )
             else:
                 obj.calculated_salary = 0
-            obj.final_salary = float(obj.calculated_salary or 0) - float(
-                obj.pt_deduction or 0
+            titles = request.POST.getlist("deduction_title")
+            amounts = request.POST.getlist("deduction_amount")
+            deductions = []
+            for title, amount in zip(titles, amounts):
+                deductions.append({"title": title, "amount": amount})
+            obj.other_deductions = normalize_other_deductions(deductions)
+            obj.final_salary = final_salary_after_deductions(
+                obj.calculated_salary, obj.pt_deduction, obj.other_deductions
             )
             obj.save()
             messages.success(request, _("Salary data updated."))

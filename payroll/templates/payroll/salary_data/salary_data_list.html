@@ -146,6 +146,7 @@
                                 <div class="oh-sticky-table__th">{% trans "Monthly Salary" %}</div>
                                 <div class="oh-sticky-table__th">{% trans "Calculated (before PT)" %}</div>
                                 <div class="oh-sticky-table__th">{% trans "PT" %}</div>
+                                <div class="oh-sticky-table__th">{% trans "Deduction" %}</div>
                                 <div class="oh-sticky-table__th">{% trans "Final Salary" %}</div>
                                 <div class="oh-sticky-table__th oh-sticky-table__right">{% trans "Actions" %}</div>
                             </div>
@@ -170,6 +171,7 @@
                                 <div class="oh-sticky-table__td">₹ {{ row.monthly_salary|floatformat:0 }}</div>
                                 <div class="oh-sticky-table__td">₹ {{ row.calculated_salary|floatformat:0 }}</div>
                                 <div class="oh-sticky-table__td">- ₹ {{ row.pt_deduction|floatformat:0 }}</div>
+                                <div class="oh-sticky-table__td">- ₹ {{ row.other_deduction_total|floatformat:0 }}</div>
                                 <div class="oh-sticky-table__td fw-bold">₹ {{ row.total_pay|floatformat:0 }}{% if row.arrears_amount %}<br><small class="text-muted">{% trans "incl. arrears" %} ₹ {{ row.arrears_amount|floatformat:0 }}</small>{% endif %}</div>
                                 <div class="oh-sticky-table__td oh-sticky-table__right" onclick="event.stopPropagation();">
                                     <div class="oh-btn-group">

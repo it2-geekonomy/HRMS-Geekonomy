@@ -391,6 +391,11 @@ def payroll_calculation(employee, start_date, end_date):
         "unpaid_leaves_taken": unpaid_leaves_taken,
         "total_carryforward_leaves": total_carryforward_leaves,
     }
+    from payroll.methods.salary_data import apply_salary_data_deductions_to_payslip
+
+    apply_salary_data_deductions_to_payslip(
+        payslip_data, employee, start_date.month, start_date.year
+    )
     data_to_json = payslip_data.copy()
     data_to_json["employee"] = employee.id
     data_to_json["start_date"] = start_date.strftime("%Y-%m-%d")

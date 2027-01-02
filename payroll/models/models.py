@@ -1538,7 +1538,13 @@ class MonthlySalaryData(HorillaModel):
     final_salary = models.FloatField(
         default=0,
         verbose_name=_("Final Salary"),
-        help_text=_("Calculated salary minus PT"),
+        help_text=_("Calculated salary minus PT and other deductions"),
+    )
+    other_deductions = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name=_("Other Deductions"),
+        help_text=_("Extra deductions with title and amount, shown on the payslip."),
     )
     arrears_amount = models.FloatField(
         default=0,
@@ -1563,6 +1569,16 @@ class MonthlySalaryData(HorillaModel):
     def total_pay(self):
         """Final salary plus arrears (for display)."""
         return (self.final_salary or 0) + (self.arrears_amount or 0)
+
+    def other_deduction_total(self):
+        from payroll.methods.salary_data import other_deduction_total
+
+        return other_deduction_total(self.other_deductions)
+
+    def other_deduction_items(self):
+        from payroll.methods.salary_data import normalize_other_deductions
+
+        return normalize_other_deductions(self.other_deductions)
 
     class Meta:
         ordering = ["-year", "-month", "employee_id"]
